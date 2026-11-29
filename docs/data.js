@@ -4,6 +4,9 @@ export const DEFAULTS = {
   "wings": false,
   "wing_pos": 8,
   "wing_depth": 0.375,
+  "wing_count": 1,
+  "wing_spacing": 3,
+  "concave_width": 0.5,
   "length": 72.0,
   "width": 19.5,
   "thickness": 2.44,
@@ -977,6 +980,17 @@ export const GROUPS = [
         "type": "bool"
       },
       {
+        "key": "wing_count",
+        "label": "Number of wings",
+        "min": 1,
+        "max": 4,
+        "step": 1,
+        "unit": "n",
+        "show_if": {
+          "wings": true
+        }
+      },
+      {
         "key": "wing_pos",
         "label": "Wing height off tail",
         "min": 2,
@@ -996,6 +1010,18 @@ export const GROUPS = [
         "step": 0.0625,
         "unit": "in",
         "help": "how far the outline steps in at the wing, measured in from the rail outline above it",
+        "show_if": {
+          "wings": true
+        }
+      },
+      {
+        "key": "wing_spacing",
+        "label": "Wing spacing",
+        "min": 1,
+        "max": 12,
+        "step": 0.125,
+        "unit": "in",
+        "help": "how far apart the wings are, up the rail",
         "show_if": {
           "wings": true
         }
@@ -1233,7 +1259,17 @@ export const GROUPS = [
   },
   {
     "name": "Bottom",
-    "fields": []
+    "fields": [
+      {
+        "key": "concave_width",
+        "label": "Concave width",
+        "min": 0,
+        "max": 1,
+        "step": 0.01,
+        "unit": "frac",
+        "help": "how the concave's depth carries out toward the rails: low = deep only near the stringer, high = deep most of the way out, easing off near the rails"
+      }
+    ]
   }
 ];
 
