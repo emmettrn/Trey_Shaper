@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=47';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=48';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -2135,14 +2135,19 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   // concave_width shapes how the depth carries out: 1 - eta^q, q = 2 at 0.5 (as before), toward 1 (deep only at the
   // stringer, a vee-like dish) at 0, toward 6 (deep most of the way out, easing off near the rails) at 1
   const cq = 1 + 5 * clip(sh.cw ?? p.concave_width ?? 0.5, 0, 1) ** 2.32;
-  // a concave running out the nose (or a pin / round tail) keeps going straight out: over the last 12" its depth is
-  // held (the stringer keeps rising with the rocker, no dip), and where the nose wraps round (the last couple of inches
-  // of width) the rail rises to meet it, as the rail of a round nose wraps up to the stringer at the front
-  const dTip = Math.min(p.length - xi, TAIL_TYPES[p.tail_type].closes ? xi : Infinity);
-  let conE = con;
-  if (con > 0 && dTip < 12) { const hold = Math.max(bottomAt(p, xi > p.length / 2 ? p.length - 12 : 12)[0], 0), g = smoother(1 - dTip / 12); conE = con + (Math.max(con, hold) - con) * g; }
-  const gOut = conE > 0 ? smoother(clip(1 - dTip / 12, 0, 1)) : 0;   // the rails and concave edges rise over the same 12", meeting the stringer at the point
-  const contour = (yr) => { const eta = clip((yi + (yr * (hi - yi)) / hs) / hs, 0, 1); return conE * (1 - (1 - gOut) * eta ** cq) + (dbl * eta ** 1.5 * (1 - eta) ** 2) / K2 + vee * eta; };
+  // a concave toward the nose (or a pin / round tail): the stringer keeps the deepest depth it has reached on the way
+  // there, so the rocker along the stringer is untouched (no dip, no S). Where the concave blends out (its nose
+  // blend), the rails and concave edges rise to the stringer instead (flatter); unblended, the concave holds until the
+  // rail band tapers down at the tip, where the rails wrap up to meet the stringer.
+  const xw = p.length / 2 + p.wide_point_offset, closes = TAIL_TYPES[p.tail_type].closes;
+  let conH = con;
+  if (con >= 0 && (xi > xw || closes)) {
+    const dir = xi > xw ? -1 : 1, stop = xw, step = 1.5;
+    for (let q = xi + dir * step, k = 0; k < 40 && (dir < 0 ? q > stop : q < stop); q += dir * step, k++) conH = Math.max(conH, bottomAt(p, q)[0]);
+  }
+  conH = Math.min(conH, Math.max(con, 0.5 * ti * tipK));            // never past half the thickness (right at the tip)
+  const gOut = conH > 0 ? smoother(clip((2.5 - hi) / 1.5, 0, 1)) : 0;
+  const contour = (yr) => { const eta = clip((yi + (yr * (hi - yi)) / hs) / hs, 0, 1); return (conH > con ? conH - con * (1 - gOut) * eta ** cq : con * (1 - (1 - gOut) * eta ** cq)) + (dbl * eta ** 1.5 * (1 - eta) ** 2) / K2 + vee * eta; };
   // the deck: from the stringer round to the rail apex (a superellipse, as before), then the deck contours
   const dc = p.deck_contours && p.deck_contours.length ? deckContoursAt(p, xi) : null;
   const dtl = p.tools && p.tools.length ? deckToolsAt(p, xi) : null;
@@ -2433,6 +2438,16 @@ function buildMesh(p, tScale) {
     tq *= beakF(p, x[i]);
     return tq;
   });
+  // the nose's front: the rail wraps round it, so in side view the deck and the bottom close onto each other over
+  // about the tip's thickness, meeting half way (no flat face at the front of a round nose)
+  {
+    const tTip = interp(x[n - 1] - 0.3, x, t), R = clip(1.0 * tTip, 0.2, 0.5);
+    for (let i = 0; i < n; i++) {
+      const dn = x[n - 1] - x[i]; if (dn >= R || h[i] < 1e-6) continue;
+      const f = 1 - Math.sqrt(Math.max(1 - (1 - dn / R) ** 2, 0)), c = 0.5 * t[i] * f;
+      zb[i] += c; t[i] -= 2 * c;
+    }
+  }
   const notch = notchHalfWidth(p, x, arms.swallow);
   const keep = TAIL_TYPES[p.tail_type].notch ? 0.95 + 0.046 * (1 - (p.swallow_tip ?? 1)) : 0.95;   // pointed swallow tips: the cut runs right out
   const yin = Float64Array.from(notch, (v, i) => Math.min(v, h[i] * keep));
@@ -2459,6 +2474,13 @@ function buildMesh(p, tScale) {
   p._yinAt = (xq) => interp(clip(xq, x[0], x[n - 1]), x, yin);   // the swallow's cut, for its inside rail     // the rocker, for concave tools with a flat center line
   p._chanB = (p.tools || []).some((t) => t.shape === 'channel' && t.surface !== 'deck');   // bottom channels: resample the flat by turning too
   const [Y, Z] = sections(p, x, h, yin, t, zb, M, sl);
+  // a tip that closes to a point (the nose, a pin tail): the point sits half way up the stringer line next to it, so
+  // the stringer and the deck and bottom run straight into it (not down to the rail's rocker in the last hair)
+  for (const [i, j] of [[n - 1, n - 2], [0, 1]]) {
+    if (h[i] >= 1e-6 || h[j] < 1e-6) continue;
+    const mid = 0.5 * (Z[j * M] + Z[j * M + M - 1]);
+    for (let m = 0; m < M; m++) Z[i * M + m] = mid;
+  }
 
   let nv = 0;
   for (let i = 0; i < n; i++) nv += h[i] < 1e-6 ? 1 : yin[i] > 1e-9 ? 2 * M : 2 * M - 2;
@@ -2469,7 +2491,7 @@ function buildMesh(p, tScale) {
   const put = (a, b, z) => { V[3 * c] = a; V[3 * c + 1] = b; V[3 * c + 2] = z; return c++; };
   for (let i = 0; i < n; i++) {
     const o = i * M;
-    if (h[i] < 1e-6) { const id = put(x[i], 0, zb[i]); IR.fill(id, o, o + M); IL.fill(id, o, o + M); continue; }
+    if (h[i] < 1e-6) { const id = put(x[i], 0, Z[o]); IR.fill(id, o, o + M); IL.fill(id, o, o + M); continue; }
     for (let m = 0; m < M; m++) IR[o + m] = put(x[i], Y[o + m], Z[o + m]);
     if (yin[i] > 1e-9) for (let m = 0; m < M; m++) IL[o + m] = put(x[i], -Y[o + m], Z[o + m]);
     else {
