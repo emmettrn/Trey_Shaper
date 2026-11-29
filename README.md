@@ -396,9 +396,17 @@ kink. The measurements become readouts of the points; typing one moves the point
   back. Rail and bottom settings reach every section, edited ones too (their change goes on top of how a section was
   shaped), so the latest change, slider or point, wins. Tools, channels, deck contours and a swallow's rail bevel
   go on top of the sections.
+- **Wings** (Outline: Add wings): the outline steps in at the wing height off the tail, down a short cut to a corner
+  the wing depth inside the rail outline, then runs back to the tail inset, easing out to the tail block so the
+  tail measurements stay. With Edit points on, the two corners are points on the Plan graph: the outer one slides
+  the wing up and down the rail, the inner one sets the depth and the length of the cut.
+- Changing the nose or tail type (or a swallow / diamond setting) redraws the outline's control points from the
+  measurements with the new shape.
+- New boards start with as few points as keep the curves: about 6 to 8 on the outline, 5 or 6 each on the rocker and
+  deck, and 9 sections.
 - Control points show only while **Edit points** is on, so the curves are easy to read otherwise.
-- A soft tuck meets a rolled or veed bottom with no crease: the contour eases in round the rail and arrives level,
-  and the tuck eases into it instead of finishing on a radius.
+- A soft tuck meets the bottom (flat, concave, rolled or veed) with no crease: the contour eases in round the rail and arrives level,
+  and the tuck eases into it instead of finishing on a radius, so a concave runs into a rolled rail cleanly.
 
 ## 3D view
 
