@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=44';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=44';
-import { importS3dx, setSectionAt } from './s3dx.js?v=44';
-import { exportS3dx } from './s3dxout.js?v=44';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=44';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=45';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=45';
+import { importS3dx, setSectionAt } from './s3dx.js?v=45';
+import { exportS3dx } from './s3dxout.js?v=45';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=45';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -331,7 +331,7 @@ function renderBottomTable() {
       q('.pos').value = fracIn(showPos(r));
       q('.line3').hidden = !r.to; q('.until').hidden = !!r.to; q('.line4').hidden = !r.to;
       q('.cw').hidden = !['concave', 'roll', 'concave_double'].includes(r.type);
-      const wv = Number.isFinite(+r.w) && r.w !== null ? +r.w : 0.5; q('.cwr').value = wv; q('.cwv').textContent = wv < 0.34 ? 'narrow' : wv > 0.66 ? 'wide' : 'medium';
+      const wv = r.w !== undefined && r.w !== null && Number.isFinite(+r.w) ? +r.w : 0.5; q('.cwr').value = wv; q('.cwr').style.setProperty('--pct', `${wv * 100}%`); q('.cwv').textContent = wv < 0.34 ? 'narrow' : wv > 0.66 ? 'wide' : 'medium';
       if (r.to) paintDeep(q, r, state.board?.params.bottom?.stretches?.find((S) => S.pos === r.pos && S.from === fromOf(r.from) && S.to.pos === r.to.pos), L);
       if (r.to) { q('.pos2').value = fracIn(showPos(r.to)); q('.from2').value = fromKey(r.to); }
     };
