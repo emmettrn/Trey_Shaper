@@ -369,6 +369,10 @@ button:disabled { opacity: .35; cursor: default; }
 .tcard select { padding: 4px 6px; min-width: 0; }
 .trow { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .trow[hidden] { display: none; }
+.trow.cw { padding: 2px 0 0; }
+.trow.cw span:first-child { color: var(--muted); font-size: 11px; width: 38px; flex: none; }
+.trow.cw input[type=range] { flex: 1; min-width: 90px; width: auto; }
+.trow.cw .cwv { color: var(--muted); font-size: 11px; width: 52px; flex: none; text-align: right; }
 .trow.top select { flex: 1; }
 .trow.where span { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .trow.where span:first-child { width: 32px; }

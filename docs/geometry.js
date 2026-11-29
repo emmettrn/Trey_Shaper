@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=44';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=45';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -2135,7 +2135,10 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   // concave_width shapes how the depth carries out: 1 - eta^q, q = 2 at 0.5 (as before), toward 1 (deep only at the
   // stringer, a vee-like dish) at 0, toward 6 (deep most of the way out, easing off near the rails) at 1
   const cq = 1 + 5 * clip(sh.cw ?? p.concave_width ?? 0.5, 0, 1) ** 2.32;
-  const contour = (yr) => { const eta = clip((yi + (yr * (hi - yi)) / hs) / hs, 0, 1); return con * (1 - eta ** cq) + (dbl * eta ** 1.5 * (1 - eta) ** 2) / K2 + vee * eta; };
+  // a concave running out a nose (or a pin / round tail) keeps its depth to the tip and goes straight out: where the
+  // board gets narrow the whole bottom lifts with it, rails too, so the concave doesn't close into a lip at the tip
+  const gOut = con > 0 ? smoother(clip((3 - hi) / 2.5, 0, 1)) : 0;
+  const contour = (yr) => { const eta = clip((yi + (yr * (hi - yi)) / hs) / hs, 0, 1); return con * (1 - (1 - gOut) * eta ** cq) + (dbl * eta ** 1.5 * (1 - eta) ** 2) / K2 + vee * eta; };
   // the deck: from the stringer round to the rail apex (a superellipse, as before), then the deck contours
   const dc = p.deck_contours && p.deck_contours.length ? deckContoursAt(p, xi) : null;
   const dtl = p.tools && p.tools.length ? deckToolsAt(p, xi) : null;
@@ -2386,7 +2389,8 @@ function stationXs(p) {
   if (tail.point) for (const f of [0.25, 0.5, 0.75, 0.97, 1, 1.03]) xs.push(p.diamond_depth * f);   // the diamond's corners stay crisp
   for (const w of wingList(p)) { const { xi, xo } = w; for (const v of [xi - 0.4, xi - 0.1, xi - 0.02, xi, xi + 0.02, xi + 0.25 * (xo - xi), (xi + xo) / 2, xi + 0.75 * (xo - xi), xo - 0.02, xo, xo + 0.02, xo + 0.1, xo + 0.4]) if (v > 0.05) xs.push(v); }   // the wings' corners stay crisp   // the wing's corners stay crisp
   if (p.nose_beak) { const xb = L - p.nose_beak_pos; for (const d of [-0.3, -0.12, -0.04, 0, 0.04, 0.12, 0.3]) xs.push(xb + d); }   // the beak's edge stays crisp
-  if (NOSE_TYPES[p.nose_type] < 1.9) for (const d of [0.02, 0.05, 0.1, 0.16, 0.24, 0.34, 0.46, 0.62, 0.8, 1.05, 1.35]) xs.push(L - d);   // a pointed nose finishes cleanly into its point
+  for (const d of [0.005, 0.02, 0.05, 0.1, 0.16, 0.24, 0.34, 0.46, 0.62, 0.8, 1.05, 1.35, 1.7, 2.1]) xs.push(L - d);   // every nose finishes cleanly (a round nose closes steeply at the very tip)
+  if (TAIL_TYPES[p.tail_type].closes) for (const d of [0.005, 0.02, 0.05, 0.1, 0.16, 0.24, 0.34, 0.46, 0.62, 0.8, 1.05]) xs.push(d);   // a pointed nose finishes cleanly into its point
   for (const s of p.slices) xs.push(s.x);
   for (const r of p.marks) xs.push(r.x);
   for (const v of deckStationXs(p)) xs.push(v);
@@ -2414,7 +2418,7 @@ function buildMesh(p, tScale) {
     // like the profile graph instead of on a flat face
     // (where the outline is already narrow: a round nose, still wide there, keeps its usual pinch at the rail)
     const tipRound = (d) => { const R = clip(2.5 * ti, 0.75, 2.5); if (d >= R) return 1; const g = clip(1 - h[i] / (2 * R), 0, 1); return 1 - g * (1 - Math.sqrt(Math.max(1 - (1 - d / R) ** 2, 0))); };
-    tq *= tipRound(x[x.length - 1] - x[i]);
+    if (NOSE_TYPES[p.nose_type] < 1.9) tq *= tipRound(x[x.length - 1] - x[i]);   // pointed noses only: a round nose closes on its rail
     if (h[0] < 1e-3) tq *= tipRound(x[i] - x[0]);
     // a beak nose: from nose_beak_pos in from the nose the deck turns down toward the tip (the bottom stays)
     tq *= beakF(p, x[i]);
