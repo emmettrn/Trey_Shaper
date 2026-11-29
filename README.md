@@ -386,14 +386,17 @@ kink. The measurements become readouts of the points; typing one moves the point
   thicknesses.
 - Control points are the only way to edit the outline, rocker, deck and sections: **Edit points** turns dragging on.
 - The rocker can't rise into the deck and the deck can't drop into the rocker (1/4" apart at least).
-- **Sections**: built from the rail and bottom settings (so sliders change the board smoothly and at once). Roll
-  the slider anywhere and **Edit here** opens that section as control points; once changed it is an edited section,
-  highlighted orange. Its change, as a share of the width and thickness, carries along the board: toward the nearer
-  tip it holds (an apex brought down in front of the tail stays down to the tail), toward the middle it eases out by
-  the wide point, and between two edited sections it blends from one to the other. Sliders and edits both count.
-  **Done** closes a section (one opened and not changed goes away); **Remove** takes an edit out.
-- **Concave width** (Bottom): how a concave's depth carries out toward the rails, from deep only near the stringer to
-  deep most of the way out.
+- **Sections**: built from the rail and bottom settings (sliders change the board at once). Roll the slider anywhere
+  and **Edit here** opens that section as four control points (deck stringer, rail apex, rail edge, bottom stringer;
+  click the line to add more). Once changed it is an edited section, highlighted orange, and the board there is
+  exactly what its points draw. Toward the nearer tip its deck and rail shape carries on (as shares of the width and
+  thickness, so it tapers out with the board instead of the settings' rail coming back); toward the far end its
+  change eases out to the far tip; between edited sections they blend. **Done** closes a section (one opened and not
+  changed goes away); **Remove** takes an edit out.
+- **Concave / roll width**: each concave and roll in the Bottom list has a width slider in its box: how the depth
+  carries out toward the rails, from deep only near the stringer to deep most of the way out.
+- **Concave tools, custom center line**: the line runs smoothly through its points; each point has arms to shape the
+  blend.
 - Control points show only while **Edit points** is on, so the curves are easy to read otherwise.
 - A soft tuck meets the bottom (flat, concave, rolled or veed) with no crease: the contour eases in round the rail and arrives level,
   and the tuck eases into it instead of finishing on a radius, so a concave runs into a rolled rail cleanly.
