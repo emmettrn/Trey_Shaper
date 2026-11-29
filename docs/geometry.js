@@ -2430,13 +2430,15 @@ function buildMesh(p, tScale) {
   // the nose tip's flat end: its top and bottom corners rounded off (the deck comes down and the bottom comes up to
   // meet in the middle over the last bit, about the tip's thickness), so the tip isn't a square-edged flat
   {
-    const tTip = interp(x[n - 1] - 0.15, x, t), R = clip(1.2 * tTip, 0.2, 0.6);
+    const tTip = interp(x[n - 1] - 0.15, x, t), R = clip(1.5 * tTip, 0.25, 0.75);
+    const aTip = p.rail_apex_in !== null && p.rail_apex_in !== undefined ? clip(p.rail_apex_in / Math.max(p.thickness, 1e-6), 0.2, 0.5) : clip(p.rail_apex ?? 0.35, 0.2, 0.5);
     for (let i = 0; i < n; i++) {
       const dn = x[n - 1] - x[i]; if (dn >= R) continue;
-      const f = 1 - Math.sqrt(Math.max(1 - (1 - dn / R) ** 2, 0)), cut = 0.5 * t[i] * f;
-      zb[i] += cut; t[i] -= 2 * cut;
+      // the rail wraps round the tip: the two meet at the rail apex's height (a down rail's low apex), not the middle
+      const f = 1 - Math.sqrt(Math.max(1 - (1 - dn / R) ** 2, 0)), up = aTip * t[i] * f, down = (1 - aTip) * t[i] * f;
+      zb[i] += up; t[i] -= up + down;
     }
-    zb[n - 1] = zb[n - 2] + 0.5 * t[n - 2]; t[n - 1] = 0;   // the tip: the middle of the rounded end
+    zb[n - 1] = zb[n - 2] + aTip * t[n - 2]; t[n - 1] = 0;   // the tip: on the rail's apex line
   }
   const notch = notchHalfWidth(p, x, arms.swallow);
   const keep = TAIL_TYPES[p.tail_type].notch ? 0.95 + 0.046 * (1 - (p.swallow_tip ?? 1)) : 0.95;   // pointed swallow tips: the cut runs right out
