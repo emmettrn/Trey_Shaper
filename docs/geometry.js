@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=48';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=49';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -2417,6 +2417,9 @@ function buildMesh(p, tScale) {
   const arms = { outline: [], rocker: [], thickness: [], swallow: [] };
   const dh = curveDelta(p, 'outline', x, arms.outline, (q) => halfWidth(p, q)), dz = curveDelta(p, 'rocker', x, arms.rocker, (q) => rocker(p, q)), dt = curveDelta(p, 'thickness', x, arms.thickness, (q) => foil(p, q));
   const h = applyWings(p, x, Float64Array.from(h0, (v, i) => Math.max(v + dh[i], 0.15 * v)));
+  // the nose ends on a tiny section (a hair wide) instead of a single point, so its rail runs right round the front
+  // (a point there pulled the deck, bottom and stringer into a notch)
+  if (h[n - 1] < 1e-6 && n > 2) h[n - 1] = Math.min(0.35 * h[n - 2], 0.06);
   {   // the nose's very point is slightly rounded in plan (no sharp corner): within 3/4" of the tip it is at least a
       // quarter ellipse through the width there
     const rT = 0.75, xe = x[x.length - 1], hr = interp(xe - rT, x, h);
@@ -2443,7 +2446,7 @@ function buildMesh(p, tScale) {
   {
     const tTip = interp(x[n - 1] - 0.3, x, t), R = clip(1.0 * tTip, 0.2, 0.5);
     for (let i = 0; i < n; i++) {
-      const dn = x[n - 1] - x[i]; if (dn >= R || h[i] < 1e-6) continue;
+      const dn = x[n - 1] - x[i]; if (dn >= R || h[i] < 1e-6 || NOSE_TYPES[p.nose_type] >= 1.9) continue;   // pointed noses (a round nose's front is its rail)
       const f = 1 - Math.sqrt(Math.max(1 - (1 - dn / R) ** 2, 0)), c = 0.5 * t[i] * f;
       zb[i] += c; t[i] -= 2 * c;
     }
@@ -2476,11 +2479,17 @@ function buildMesh(p, tScale) {
   const [Y, Z] = sections(p, x, h, yin, t, zb, M, sl);
   // a tip that closes to a point (the nose, a pin tail): the point sits half way up the stringer line next to it, so
   // the stringer and the deck and bottom run straight into it (not down to the rail's rocker in the last hair)
-  for (const [i, j] of [[n - 1, n - 2], [0, 1]]) {
-    if (h[i] >= 1e-6 || h[j] < 1e-6) continue;
-    const mid = 0.5 * (Z[j * M] + Z[j * M + M - 1]);
-    for (let m = 0; m < M; m++) Z[i * M + m] = mid;
+  // the last tenth of an inch of the nose: the section a tenth back, just narrower (its rail, concave and stringer
+  // carry straight out to the end instead of pinching into a notch at the very front)
+  {
+    let k = n - 1; while (k > 0 && x[n - 1] - x[k] < 0.12) k--;
+    if (h[k] > 1e-6) for (let i = k + 1; i < n; i++) {
+      // narrower, and closing in toward its rail apex as it goes (the front rounds over like the rail)
+      const f = h[i] / h[k], g = Math.sqrt(Math.max(f, 0)), zA = Z[k * M + Math.round(0.45 * M)];
+      for (let m = 0; m < M; m++) { Z[i * M + m] = zA + (Z[k * M + m] - zA) * g; Y[i * M + m] = Y[k * M + m] * f; }
+    }
   }
+
 
   let nv = 0;
   for (let i = 0; i < n; i++) nv += h[i] < 1e-6 ? 1 : yin[i] > 1e-9 ? 2 * M : 2 * M - 2;
