@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, wingXs, ptsPolyline } from './geometry.js?v=42';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=42';
-import { importS3dx, setSectionAt } from './s3dx.js?v=42';
-import { exportS3dx } from './s3dxout.js?v=42';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=42';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=43';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=43';
+import { importS3dx, setSectionAt } from './s3dx.js?v=43';
+import { exportS3dx } from './s3dxout.js?v=43';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=43';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -47,6 +47,7 @@ function fmt(v, unit) {
     case 'in': return fracIn(v) + '″';
     case 'ftin': return ftin(v);
     case 'L': return v.toFixed(1) + ' L';
+    case 'n': return String(Math.round(v));
     default: return (+v).toFixed(2);
   }
 }
@@ -1051,14 +1052,29 @@ function setParam(key, v, src) {
     state.fieldEls.target_volume.set(state.params.target_volume);
   }
   // a new nose or tail (or its cut): the outline's control points are drawn again from the measurements with it
-  if (state.params.outline_pts && OUTLINE_TYPE_KEYS.includes(key)) {
-    delete state.params.outline_pts;
-    try { fitPtsNow(state.params, buildBoard(state.params), ['plan']); } catch (e) { console.error(e); }
-    state.pt = null;
-  }
+  if (key === 'wing_depth' && Array.isArray(state.params.wing_list)) for (const o of state.params.wing_list) if (o) { delete o.d; }   // the slider sets every wing
+  if (key === 'wings' && v && state.params.wing_list?.length === 0) state.params.wing_list = [];
+  if (state.params.outline_pts && OUTLINE_TYPE_KEYS.includes(key)) { refitEnd(state.params, key === 'nose_type' ? 'nose' : 'tail'); state.pt = null; }
   updateVisibility();
   saveLocal();
   schedule();
+}
+/** A new nose or tail: only that end of the outline is drawn again (its last 12"), from the measurements with the new
+ *  shape; the 12" point and everything past it stay as they were (the widths, the wide point, the points you set). */
+function refitEnd(P, end) {
+  try {
+    const old = P.outline_pts, L = P.length, q = { ...P, outline_pts: null, wings: false }, b = buildBoard(q), pr = b._profiles, p = b.params;
+    const nose = end === 'nose', xa = nose ? L - 12 : 0, xb = nose ? L : 12, X = [], H = [];
+    for (let i = 0; i < pr.x.length; i++) if (pr.x[i] >= xa - 1e-9 && pr.x[i] <= xb + 1e-9) { X.push(pr.x[i]); H.push(pr.h[i]); }
+    const fit = fitPts(X, H, L, { corners: !nose && p.tail_type === 'diamond' ? [p.diamond_depth] : [], tol: 0.06, max: 4 });
+    const k12 = old.find((o) => o.m === (nose ? 'n12' : 't12')) || old.reduce((a2, o) => (Math.abs(o.x - (nose ? L - 12 : 12)) < Math.abs(a2.x - (nose ? L - 12 : 12)) ? o : a2));
+    // the new end meets the 12" point along its arm: the end's own point there is replaced by the old one
+    const keep = old.filter((o) => (nose ? o.x <= k12.x : o.x >= k12.x));
+    const ends = fit.filter((o) => (nose ? o.x > k12.x + 0.25 : o.x < k12.x - 0.25));
+    const j = nose ? fit[0] : fit[fit.length - 1];
+    if (nose) k12.lR = j.lR; else k12.lL = j.lL;
+    P.outline_pts = nose ? [...keep, ...ends] : [...ends, ...keep];
+  } catch (e) { console.error(e); }
 }
 const OUTLINE_TYPE_KEYS = ['nose_type', 'tail_type', 'swallow_depth', 'swallow_tip', 'swallow_width', 'swallow_round', 'diamond_depth'];
 
@@ -1155,7 +1171,7 @@ function applyParams(p, keepSel = null) {
   for (const [k, fe] of Object.entries(state.fieldEls)) fe.set(state.params[k]);
   for (const [k, ce] of Object.entries(state.cellEls)) ce.set(state.params[k]);
   if (!hist.restoring) autoPts(P);
-  if (!hist.restoring && P.section_pts && P.sec_v !== 4) migrateSecs(P);
+  if (!hist.restoring && P.section_pts && P.sec_v !== 5) migrateSecs(P);
   state.secSigV = undefined; state.secSel = null;
   if (P.section_pts) P.section_pts = P.section_pts.filter((c) => !(c.n && !c.e));   // a section opened and never shaped                       // control points unless they were switched off
   renderBottomTable();
@@ -1242,11 +1258,6 @@ function schedule() {
       const board = buildBoard(state.params);
       board.curves = curves(board);
       state.board = board;
-      if (state.params.section_pts) {                         // a rail or bottom setting changed: the board's own sections follow it
-        const sg = secSig(state.params);
-        if (state.secSigV === undefined) { state.secSigV = sg; state.secBase = structuredClone(state.params); }
-        else if (sg !== state.secSigV) refitAuto();          // the baseline moves on once the refit is in
-      }
       const read = [...(state.params.outline_pts ? PTS_KEYS : []), ...(state.params.rocker_pts ? PROFILE_KEYS : [])];
       for (const k of read) {                                    // read off the control points
         const v = board.params[k];
@@ -2051,13 +2062,14 @@ function fitPtsNow(P, b, which) {
   // the outline's points are the outline without wings (the wings go on top of them)
   const pr = which.includes('plan') && !P.outline_pts && P.wings ? buildBoard({ ...P, wings: false })._profiles : b._profiles;
   if (which.includes('plan') && !P.outline_pts) {
-    P.outline_pts = fitOutlinePts(pr.x, pr.h, p.length, { corners: p.tail_type === 'diamond' ? [p.diamond_depth] : [], tol: 0.08, max: 8 });
+    // fitted, then faired: the bend changes evenly along the board and the outline only ever curves one way
+    P.outline_pts = fairOutline(fitOutlinePts(pr.x, pr.h, p.length, { corners: p.tail_type === 'diamond' ? [p.diamond_depth] : [], tol: 0.08, max: 8 }));
     P.anchors.outline = []; P.handles.outline = {};
     for (const r of P.marks || []) if (r.width !== undefined) r.width = null;
   }
   if (which.includes('sections') && !P.section_pts) {
-    P.section_pts = fitSectionPts(b, P); P.sec_v = 4;
-    P.slices = []; state.sel = null;                    // what the shaped sections did is in the points now
+    // sections are built from the settings; shaping one with control points (Edit here) adds its change on top
+    P.section_pts = []; P.sec_v = 5;
   }
   if (which.includes('profile') && !P.rocker_pts) {
     const f = fitProfilePts(pr.x, pr.zb, pr.traw, p.length);
@@ -2073,7 +2085,7 @@ function autoPts(P) {
   if (!P.rocker_pts && !off.profile) which.push('profile');
   try {
     if (which.length) fitPtsNow(P, buildBoard(P), which);
-    if (!P.section_pts) fitPtsNow(P, buildBoard(P), ['sections']);   // the sections fitted to the final outline and foil
+    if (!P.section_pts) fitPtsNow(P, buildBoard(P), ['sections']);
   } catch (e) { console.error(e); }
 }
 function togglePts(name) {
@@ -2207,18 +2219,34 @@ function drawPts(v, ctx, pts, cfg) {
 function drawPlanPts(v, ctx, data) {
   drawPts(v, ctx, state.params.outline_pts, { L: data.params.length, sgn: 1, mirror: true, outline: true });
   if (!prefs.edit || !data.params.wings) return;
-  // the wing's two corners: the outer one slides along the rail (wing height off the tail), the inner one sets the
-  // depth and how long the cut is
-  const P = state.params, [xi, xo] = wingXs(data.params), base = (q) => ptsY(P.outline_pts, q);
-  const yo = base(xo), yi = base(xi) - data.params.wing_depth;
-  for (const sg of [1, -1]) {
-    v.point(ctx, { x: xo, y: sg * yo, kind: 'station', color: COLORS.warm, ghost: sg < 0,
-      drag: sg < 0 ? null : (wx) => setParam('wing_pos', clip(snap(wx, 0.125), 2, data.params.length / 2), 'graph') });
-    v.point(ctx, { x: xi, y: sg * yi, kind: 'station', color: COLORS.warm, ghost: sg < 0,
-      drag: sg < 0 ? null : (wx, wy) => {
-        P.wing_len = clip(snap(xo - wx, 0.0625), 0.125, xo - 0.5);
-        setParam('wing_depth', clip(snap(base(xo - P.wing_len) - Math.abs(wy), 0.0625), 0.0625, 2), 'graph');
-      } });
+  // each wing's two corners and their arms: the outer corner slides the wing up and down the rail, the inner one sets
+  // its depth and how long the cut is, the arms curve the cut
+  const P = state.params, { x, h } = data.curves.outline, hAt = (q) => lerpAt(x, h, q);
+  const wl = (P.wing_list = Array.isArray(P.wing_list) ? P.wing_list : []);
+  const own = (i) => (wl[i] = wl[i] || {});
+  for (const w of wingList(data.params)) {
+    const P0 = [w.xi, hAt(w.xi)], P3 = [w.xo, hAt(w.xo)], B = wingCut(w, P0, P3);
+    for (const sg of [1, -1]) {
+      const g = sg < 0;
+      v.point(ctx, { x: w.xo, y: sg * P3[1], kind: 'station', color: COLORS.warm, ghost: g,
+        drag: g ? null : (wx) => { const o = own(w.i), base = data.params.wing_pos + w.i * data.params.wing_spacing; o.dp = snap(clip(wx, 2, data.params.length / 2) - base, 0.125); saveLocal(); schedule(); } });
+      v.point(ctx, { x: w.xi, y: sg * P0[1], kind: 'station', color: COLORS.warm, ghost: g,
+        drag: g ? null : (wx, wy) => {
+          const o = own(w.i), base = ptsY(P.outline_pts, w.xi);
+          o.len = clip(snap(w.xo - wx, 0.0625), 0.125, w.xo - 0.5);
+          o.d = clip(snap(base - Math.abs(wy), 0.0625), 0.0625, 2);
+          saveLocal(); schedule();
+        } });
+      if (g) continue;
+      // arms: the inner corner's toward the cut, the outer corner's back down it
+      for (const [k, corner, endP] of [['i', P0, B[1]], ['o', P3, B[2]]]) {
+        v.point(ctx, { x: endP[0], y: endP[1], kind: 'arm', color: 'rgba(223,231,236,.55)', ax: corner[0], ay: corner[1],
+          drag: (wx, wy) => {
+            const o = own(w.i), dx = wx - corner[0], dy = Math.abs(wy) - corner[1];
+            o['a' + k] = Math.atan2(dy, dx); o['l' + k] = Math.hypot(dx, dy); saveLocal(); schedule();
+          } });
+      }
+    }
   }
 }
 /** The rocker (bottom) and the deck as control points. The deck points are where the deck is before the volume lock
@@ -2852,7 +2880,7 @@ function renderSliceBar(data) {
       const chips = ed.filter((c) => c !== cur).map((c) => `<button data-cx="${c.x}" title="Edited section: open it">${sliceLabel(c, L)}</button>`).join('');
       bar.innerHTML = cur
         ? `<span class="editing">Shaping ${sliceLabel(cur, L)}</span><button data-done title="Finish and go back to rolling through the board (Esc)">Done</button>
-          <button data-del title="${cur.u ? 'Remove this section' : 'Put this section back to the board\'s own shape'}">${cur.u ? 'Remove' : 'Reset'}</button>${chips}`
+          <button data-del title="Take this shaped section out (back to the board's own shape here)">Remove</button>${chips}`
         : `<input type="range" id="scrub" min="0.5" max="${L - 0.5}" step="0.25" aria-label="Position along the board"><span class="where" id="scrub-where"></span>
           <button data-edit title="Shape the section at this spot with control points">${near ? 'Edit this one' : 'Edit here'}</button>${chips}`;
     }
@@ -2889,20 +2917,21 @@ function secBarClick(b) {
     const x = scrubX(state.board);
     // an edited section close by, or one of the board's own sections right here; otherwise a new one (the blend, so
     // nothing changes until it is shaped)
-    let c = sp.find((q) => q.e && Math.abs(q.x - x) < 0.4) || sp.find((q) => Math.abs(q.x - x) < 0.13);
+    let c = sp.find((q) => Math.abs(q.x - x) < 0.4);
     if (!c) {
-      const xs = clip(snap(x, 0.25), 0.5, L - 0.5);
-      const q = { ...P, section_pts: null };
-      c = { x: xs, pts: secCoupleAt(state.board.params.section_pts, xs) || fitSectionPts(buildBoard(q), q, [xs])[0].pts, u: true, n: true };
-      sp.push(c); sp.sort((a, q) => a.x - q.x);
+      // its points: the section as it is here now (other shaped sections' changes carried along included); what it
+      // is measured against: the section the settings alone make here, so nothing moves until it is shaped
+      const xs = clip(snap(x, 0.25), 0.5, L - 0.5), q = { ...P, section_pts: null };
+      const now = fitSectionPts(state.board, P, [xs])[0].pts, base = fitSectionPts(buildBoard(q), q, [xs])[0].pts;
+      c = { x: xs, pts: now, o: base, n: true };
+      sp.push(c); sp.sort((a, q2) => a.x - q2.x);
     }
     open(c); schedule(); return true;
   }
   if ('done' in b.dataset) { secDone(); saveLocal(); schedule(); return true; }
   if ('del' in b.dataset) {
     const c = secSel();
-    if (c && c.u) sp.splice(sp.indexOf(c), 1);
-    else if (c) { c.e = false; refitAuto(true); }
+    if (c) sp.splice(sp.indexOf(c), 1);
     state.secSel = null; state.pt = null; saveLocal(); schedule(); return true;
   }
   return false;
@@ -2972,17 +3001,14 @@ const SEC_N = 7;                                       // points in a fitted sec
 /** Sections fitted before round 28 (a crease where a soft tuck met a roll or vee, and too few sections in the tail):
  *  the board's own sections are fitted again from scratch; a shaped one takes the change the sections around it took. */
 function migrateSecs(P) {
+  // round 30: sections are built from the settings; only shaped sections are kept, each measured against the section
+  // the settings make at its spot
   try {
-    const sp = P.section_pts, q = { ...P, section_pts: null }, b = buildBoard(q), ed = sp.filter((c) => c.e || c.u);
-    const old = sp.filter((c) => !c.e && !c.u).map((c) => ({ x: c.x, pts: structuredClone(c.pts) }));
-    // the board's own sections fitted again from scratch (they land where the board needs them), the shaped ones put
-    // back with the change the sections around them took
-    const fresh = fitSectionPts(b, q).filter((c) => !ed.some((e) => Math.abs(e.x - c.x) < 2));
-    const nf = ed.length ? fitSectionPts(b, q, ed.map((c) => c.x)) : [];
-    ed.forEach((c, i) => { const o = old.length >= 2 ? secCoupleAt(old, c.x) : null; if (o) secDelta(c.pts, o, nf[i].pts); });
-    P.section_pts = [...fresh, ...ed].sort((a2, c) => a2.x - c.x);
-  } catch (e) { console.error(e); }
-  P.sec_v = 4;
+    const ed = (P.section_pts || []).filter((c) => c.e), q = { ...P, section_pts: null }, b = buildBoard(q);
+    const base = ed.length ? fitSectionPts(b, q, ed.map((c) => c.x)) : [];
+    P.section_pts = ed.map((c, i) => ({ x: c.x, pts: c.pts, o: base[i].pts, e: true }));
+  } catch (e) { console.error(e); P.section_pts = []; }
+  P.sec_v = 5;
 }
 const SEC_SKIP = new Set(['outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'tools', 'deck_contours', 'swallow_rail', 'marks', 'anchors', 'handles', 'slices', 'target_volume', 'lock_volume']);
 const secSig = (P) => JSON.stringify(Object.keys(P).sort().filter((k) => !SEC_SKIP.has(k) && !PTS_KEYS.includes(k) && !PROFILE_KEYS.includes(k)).map((k) => [k, P[k]]));
