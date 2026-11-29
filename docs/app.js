@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, ptsPolyline } from './geometry.js?v=41';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=41';
-import { importS3dx, setSectionAt } from './s3dx.js?v=41';
-import { exportS3dx } from './s3dxout.js?v=41';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=41';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, wingXs, ptsPolyline } from './geometry.js?v=42';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=42';
+import { importS3dx, setSectionAt } from './s3dx.js?v=42';
+import { exportS3dx } from './s3dxout.js?v=42';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=42';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -1050,10 +1050,17 @@ function setParam(key, v, src) {
     state.params.target_volume = +state.board.stats.volume_l.toFixed(1);
     state.fieldEls.target_volume.set(state.params.target_volume);
   }
+  // a new nose or tail (or its cut): the outline's control points are drawn again from the measurements with it
+  if (state.params.outline_pts && OUTLINE_TYPE_KEYS.includes(key)) {
+    delete state.params.outline_pts;
+    try { fitPtsNow(state.params, buildBoard(state.params), ['plan']); } catch (e) { console.error(e); }
+    state.pt = null;
+  }
   updateVisibility();
   saveLocal();
   schedule();
 }
+const OUTLINE_TYPE_KEYS = ['nose_type', 'tail_type', 'swallow_depth', 'swallow_tip', 'swallow_width', 'swallow_round', 'diamond_depth'];
 
 /** Load a whole design (preset, file, saved copy, undo step). Tidies older files as it goes. */
 function applyParams(p, keepSel = null) {
@@ -1148,7 +1155,7 @@ function applyParams(p, keepSel = null) {
   for (const [k, fe] of Object.entries(state.fieldEls)) fe.set(state.params[k]);
   for (const [k, ce] of Object.entries(state.cellEls)) ce.set(state.params[k]);
   if (!hist.restoring) autoPts(P);
-  if (!hist.restoring && P.section_pts && P.sec_v !== 3) migrateSecs(P);
+  if (!hist.restoring && P.section_pts && P.sec_v !== 4) migrateSecs(P);
   state.secSigV = undefined; state.secSel = null;
   if (P.section_pts) P.section_pts = P.section_pts.filter((c) => !(c.n && !c.e));   // a section opened and never shaped                       // control points unless they were switched off
   renderBottomTable();
@@ -2040,14 +2047,16 @@ function thickWarp(D, R, xt, L) {
 }
 /** Fit control points to the board as it is now: the outline ('plan') and / or the rocker and deck ('profile'). */
 function fitPtsNow(P, b, which) {
-  const pr = b._profiles, p = b.params;
+  const p = b.params;
+  // the outline's points are the outline without wings (the wings go on top of them)
+  const pr = which.includes('plan') && !P.outline_pts && P.wings ? buildBoard({ ...P, wings: false })._profiles : b._profiles;
   if (which.includes('plan') && !P.outline_pts) {
-    P.outline_pts = fitOutlinePts(pr.x, pr.h, p.length, { corners: p.tail_type === 'diamond' ? [p.diamond_depth] : [], tol: 0.05, max: 10 });
+    P.outline_pts = fitOutlinePts(pr.x, pr.h, p.length, { corners: p.tail_type === 'diamond' ? [p.diamond_depth] : [], tol: 0.08, max: 8 });
     P.anchors.outline = []; P.handles.outline = {};
     for (const r of P.marks || []) if (r.width !== undefined) r.width = null;
   }
   if (which.includes('sections') && !P.section_pts) {
-    P.section_pts = fitSectionPts(b, P); P.sec_v = 3;
+    P.section_pts = fitSectionPts(b, P); P.sec_v = 4;
     P.slices = []; state.sel = null;                    // what the shaped sections did is in the points now
   }
   if (which.includes('profile') && !P.rocker_pts) {
@@ -2197,6 +2206,20 @@ function drawPts(v, ctx, pts, cfg) {
 }
 function drawPlanPts(v, ctx, data) {
   drawPts(v, ctx, state.params.outline_pts, { L: data.params.length, sgn: 1, mirror: true, outline: true });
+  if (!prefs.edit || !data.params.wings) return;
+  // the wing's two corners: the outer one slides along the rail (wing height off the tail), the inner one sets the
+  // depth and how long the cut is
+  const P = state.params, [xi, xo] = wingXs(data.params), base = (q) => ptsY(P.outline_pts, q);
+  const yo = base(xo), yi = base(xi) - data.params.wing_depth;
+  for (const sg of [1, -1]) {
+    v.point(ctx, { x: xo, y: sg * yo, kind: 'station', color: COLORS.warm, ghost: sg < 0,
+      drag: sg < 0 ? null : (wx) => setParam('wing_pos', clip(snap(wx, 0.125), 2, data.params.length / 2), 'graph') });
+    v.point(ctx, { x: xi, y: sg * yi, kind: 'station', color: COLORS.warm, ghost: sg < 0,
+      drag: sg < 0 ? null : (wx, wy) => {
+        P.wing_len = clip(snap(xo - wx, 0.0625), 0.125, xo - 0.5);
+        setParam('wing_depth', clip(snap(base(xo - P.wing_len) - Math.abs(wy), 0.0625), 0.0625, 2), 'graph');
+      } });
+  }
 }
 /** The rocker (bottom) and the deck as control points. The deck points are where the deck is before the volume lock
  *  scales the thickness; they are drawn scaled, on the deck line. */
@@ -2356,7 +2379,13 @@ function drawPlan(v, data) {
   // (cross sections are not drawn here: the Sections graph has its own mini map of them)
   ctx.setLineDash([]);
 
-  if (P.outline_pts) { drawPlanPts(v, ctx, data); tip(v, ctx, 'drag a point or the end of an arm · click the line to add a point · double-click a point to remove it'); return; }
+  if (P.outline_pts) {
+    // concave and deck tools first: shaping one takes over the graph (its diamonds and dots), otherwise its outline shows
+    if (drawTools(v, ctx, data)) { tip(v, ctx, 'shaping a tool: drag the diamonds to move its ends, the dots to move its edges · Esc when done'); return; }
+    drawPlanPts(v, ctx, data);
+    if (prefs.edit) tip(v, ctx, 'drag a point or the end of an arm · click the line to add a point · double-click a point to remove it');
+    return;
+  }
   // measurements
   const pq = data._profiles;
   const pinArms = (key, px, py, color) => {
@@ -2953,7 +2982,7 @@ function migrateSecs(P) {
     ed.forEach((c, i) => { const o = old.length >= 2 ? secCoupleAt(old, c.x) : null; if (o) secDelta(c.pts, o, nf[i].pts); });
     P.section_pts = [...fresh, ...ed].sort((a2, c) => a2.x - c.x);
   } catch (e) { console.error(e); }
-  P.sec_v = 3;
+  P.sec_v = 4;
 }
 const SEC_SKIP = new Set(['outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'tools', 'deck_contours', 'swallow_rail', 'marks', 'anchors', 'handles', 'slices', 'target_volume', 'lock_volume']);
 const secSig = (P) => JSON.stringify(Object.keys(P).sort().filter((k) => !SEC_SKIP.has(k) && !PTS_KEYS.includes(k) && !PROFILE_KEYS.includes(k)).map((k) => [k, P[k]]));

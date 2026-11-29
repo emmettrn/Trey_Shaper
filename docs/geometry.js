@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=41';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=42';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -106,7 +106,7 @@ export function paramsFromDict(d = {}) {
   const base = { ...DEFAULTS };
   for (const k of Object.keys(DEFAULTS)) if (k in d) base[k] = d[k];
   base.tools = Array.isArray(d.tools) ? d.tools : [];      // concave tools (newer than the generated defaults)
-  for (const k of ['rail_tuck_nose', 'rail_tuck_tail', 'hard_edge', 'rail_reach_nose', 'rail_reach_tail', 'swallow_round', 'swallow_rail', 'deck_contours', 'curve_v', 'deck_flat', 'diamond_depth', 'deck_flat_corner', 'deck_flat_in', 'nose_beak', 'nose_beak_pos', 'outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off']) if (k in d) base[k] = d[k];   // rail tucks (newer too)
+  for (const k of ['rail_tuck_nose', 'rail_tuck_tail', 'hard_edge', 'rail_reach_nose', 'rail_reach_tail', 'swallow_round', 'swallow_rail', 'deck_contours', 'curve_v', 'deck_flat', 'diamond_depth', 'deck_flat_corner', 'deck_flat_in', 'nose_beak', 'nose_beak_pos', 'outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'wings', 'wing_pos', 'wing_depth', 'wing_len']) if (k in d) base[k] = d[k];   // rail tucks (newer too)
   const L = base.length;
   const xl = L / 2 + base.rocker_low_point, xt = L / 2 + base.thickness_point_offset;
   for (const [side, nose] of [['nose', true], ['tail', false]]) {
@@ -204,6 +204,7 @@ export function validated(src) {
   clamp('deck_flat_in', 0.25, 8);
   p.nose_beak = p.nose_beak === true;
   if (!Number.isFinite(p.nose_beak_pos)) p.nose_beak_pos = 2;
+  p.wings = !!p.wings; p.wing_pos = Number.isFinite(+p.wing_pos) ? +p.wing_pos : 8; p.wing_depth = Number.isFinite(+p.wing_depth) ? +p.wing_depth : 0.375; p.wing_len = Number.isFinite(+p.wing_len) ? +p.wing_len : 0.75;
   clamp('nose_beak_pos', 0.25, 5);
   if (!Number.isFinite(p.deck_flat)) p.deck_flat = 0;
   clamp('deck_flat', 0, 1);
@@ -615,6 +616,25 @@ function ptsHalfWidth(pts, x) {
   }
   return out;
 }
+/** Wings: the outline steps in at wing_pos from the tail (the outer corner, on the rail outline), down a short cut to
+ *  the inner corner wing_depth inside the outline, then runs back to the tail inset by the depth, easing back out to
+ *  the tail block (so the tail measurements stay). [inner corner x, outer corner x]. */
+function wingXs(p) {
+  const xo = clip(p.wing_pos ?? 8, 1, p.length / 2), len = clip(p.wing_len ?? 0.75, 0.1, xo - 0.5);
+  return [xo - len, xo];
+}
+function applyWings(p, x, h) {
+  if (!p.wings) return h;
+  const [xi, xo] = wingXs(p), d = Math.max(p.wing_depth ?? 0.375, 0);
+  const hAt = (q) => interp(q, x, h), hi = hAt(xi) - d, ho = hAt(xo);
+  return Float64Array.from(h, (v, i) => {
+    const xq = x[i];
+    if (xq >= xo) return v;
+    if (xq > xi) return Math.min(v, hi + ((ho - hi) * (xq - xi)) / (xo - xi));      // the cut: straight from corner to corner
+    const u = clip(xq / xi, 0, 1);
+    return Math.max(v - d * u * u * (3 - 2 * u), 0.05);                             // behind the wing: inset, easing out to the tail
+  });
+}
 /** The rocker and foil measurements of a bottom and deck drawn with control points. */
 function profileReadouts(rp, dp, L) {
   const xs = []; for (let i = 0; i <= 400; i++) xs.push((L * i) / 400);
@@ -730,7 +750,7 @@ export function fitOutlinePts(x, h, L, { corners = [], tol = 0.05, max = 10 } = 
   return tagPts(fitPts(x, h, L, { at: [12, L - 12], level: x[iw], corners, tol, max }), [['w', x[iw]], ['t12', 12], ['n12', L - 12]]);
 }
 /** The rocker's and deck's control points, from the bottom (zb) and the thickness (t, before any scaling). */
-export function fitProfilePts(x, zb, t, L, { tol = 0.03, max = 9 } = {}) {
+export function fitProfilePts(x, zb, t, L, { tol = 0.04, max = 6 } = {}) {
   let il = 0, it = 0; for (let i = 1; i < zb.length; i++) { if (zb[i] < zb[il]) il = i; if (t[i] > t[it]) it = i; }
   const deck = Float64Array.from(zb, (v, i) => v + t[i]);
   return {
@@ -1800,7 +1820,7 @@ function bezArms(Q, t0, t1) {
 /** Section control points fitted to a board's sections: six points each (deck stringer, deck, apex, rail edge,
  *  bottom, bottom stringer) at a handful of stations. Shares are measured from the stringer out to the outline and
  *  from the bottom at the rocker up by the thickness. */
-export { secFill };
+export { secFill, wingXs };
 /** A section's line as samples in shares [U, V] (deck stringer -> apex -> rail edge -> bottom stringer). */
 export function secLine(pts) { const u = new Float64Array(K), v = new Float64Array(K); secSample(pts, 1, 0.25, u, v); return [u, v]; }
 export function fitSectionPts(board0, input = null, stations = null) {
@@ -1813,7 +1833,7 @@ export function fitSectionPts(board0, input = null, stations = null) {
   const sp = xs.map((x) => ({ x, pts: fitSectionAt(sectionAt(board, x)) }));
   if (stations) return sp;
   // then a section wherever the blend strays from the board by more than tol (in inches), up to max sections
-  const U = new Float64Array(K), V = new Float64Array(K), tol = 0.04, max = 12;
+  const U = new Float64Array(K), V = new Float64Array(K), tol = 0.06, max = 9;
   const SA = new Map(), sAt = (x) => { if (!SA.has(x)) SA.set(x, sectionAt(board, x)); return SA.get(x); };
   const err = (x, own = null) => {
     const s = sAt(x), yi = Math.max(s.yin || 0, 0), w = Math.max(s.h - yi, 1e-6);
@@ -2017,7 +2037,7 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   const nT = 2 + clip(0.25 * (w / Math.max(tb, 1e-6) - 1), 0, 0.8);
   // where the bottom is rolled or veed out at the rail edge, a soft tuck runs into it with no bend at the join (it
   // eases in rather than finishing on a radius), so the rail and the roll read as one continuous bottom curve
-  const kR = hf < 1 ? smoother(clip(Math.abs(contour(yE)) / Math.max(0.25 * tb, 1e-6), 0, 1)) : 0;
+  const kR = 1;
   for (let j = 0; j < NR; j++) {
     const sp = j / (NR - 1), ph = (sp * Math.PI) / 2;
     // the boxier shape only turns the rail up sooner under the apex; at the edge (where the tuck meets the bottom) it
@@ -2190,6 +2210,7 @@ function stationXs(p) {
   if (tail.notch) for (let j = 1; j <= 8; j++) xs.push((p.swallow_depth * j) / 8);     // the cut can be curved
   if (tail.corner > 0) for (const f of [0.04, 0.15, 0.35, 0.6, 1]) xs.push(tail.corner * f);   // round the tail corners properly
   if (tail.point) for (const f of [0.25, 0.5, 0.75, 0.97, 1, 1.03]) xs.push(p.diamond_depth * f);   // the diamond's corners stay crisp
+  if (p.wings) { const [xi, xo] = wingXs(p); for (const v of [xi - 0.4, xi - 0.1, xi - 0.02, xi, xi + 0.02, (xi + xo) / 2, xo - 0.02, xo, xo + 0.02, xo + 0.1, xo + 0.4]) if (v > 0.05) xs.push(v); }   // the wing's corners stay crisp
   if (p.nose_beak) { const xb = L - p.nose_beak_pos; for (const d of [-0.3, -0.12, -0.04, 0, 0.04, 0.12, 0.3]) xs.push(xb + d); }   // the beak's edge stays crisp
   if (NOSE_TYPES[p.nose_type] < 1.9) for (const d of [0.02, 0.05, 0.1, 0.16, 0.24, 0.34, 0.46, 0.62, 0.8, 1.05, 1.35]) xs.push(L - d);   // a pointed nose finishes cleanly into its point
   for (const s of p.slices) xs.push(s.x);
@@ -2208,7 +2229,7 @@ function buildMesh(p, tScale) {
   const h0 = halfWidth(p, x), zb0 = rocker(p, x), foil0 = foil(p, x);
   const arms = { outline: [], rocker: [], thickness: [], swallow: [] };
   const dh = curveDelta(p, 'outline', x, arms.outline, (q) => halfWidth(p, q)), dz = curveDelta(p, 'rocker', x, arms.rocker, (q) => rocker(p, q)), dt = curveDelta(p, 'thickness', x, arms.thickness, (q) => foil(p, q));
-  const h = Float64Array.from(h0, (v, i) => Math.max(v + dh[i], 0.15 * v));
+  const h = applyWings(p, x, Float64Array.from(h0, (v, i) => Math.max(v + dh[i], 0.15 * v)));
   const zb = Float64Array.from(zb0, (v, i) => v + dz[i]);
   const traw = Float64Array.from(foil0, (v, i) => Math.max(v + dt[i], 0.15 * v));
   const t = Float64Array.from(foil0, (v, i) => {
