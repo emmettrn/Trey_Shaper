@@ -2485,8 +2485,14 @@ function buildMesh(p, tScale) {
     let k = n - 1; while (k > 0 && x[n - 1] - x[k] < 0.12) k--;
     if (h[k] > 1e-6) for (let i = k + 1; i < n; i++) {
       // narrower, and closing in toward its rail apex as it goes (the front rounds over like the rail)
-      const f = h[i] / h[k], g = Math.sqrt(Math.max(f, 0)), zA = Z[k * M + Math.round(0.45 * M)];
-      for (let m = 0; m < M; m++) { Z[i * M + m] = zA + (Z[k * M + m] - zA) * g; Y[i * M + m] = Y[k * M + m] * f; }
+      // the shape across shrinks with the width (the concave and the deck's dome get shallower as it narrows, so the
+      // front stays one smooth curve, not a V), while deck and bottom close in toward the rail apex
+      const f = h[i] / h[k], g = Math.sqrt(Math.max(f, 0)), Md = Math.round(0.45 * M), zA = Z[k * M + Md];
+      const zTop = zA + (Z[k * M] - zA) * g, zBot = zA + (Z[k * M + M - 1] - zA) * g;
+      for (let m = 0; m < M; m++) {
+        const top = m <= Md, ref = top ? Z[k * M] : Z[k * M + M - 1];
+        Z[i * M + m] = (top ? zTop : zBot) + (Z[k * M + m] - ref) * f; Y[i * M + m] = Y[k * M + m] * f;
+      }
     }
   }
 
