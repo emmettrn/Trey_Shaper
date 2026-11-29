@@ -2135,8 +2135,14 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   // concave_width shapes how the depth carries out: 1 - eta^q, q = 2 at 0.5 (as before), toward 1 (deep only at the
   // stringer, a vee-like dish) at 0, toward 6 (deep most of the way out, easing off near the rails) at 1
   const cq = 1 + 5 * clip(sh.cw ?? p.concave_width ?? 0.5, 0, 1) ** 2.32;
-  const gOut = 0;
-  const contour = (yr) => { const eta = clip((yi + (yr * (hi - yi)) / hs) / hs, 0, 1); return con * (1 - (1 - gOut) * eta ** cq) + (dbl * eta ** 1.5 * (1 - eta) ** 2) / K2 + vee * eta; };
+  // a concave running out the nose (or a pin / round tail) keeps going straight out: over the last 12" its depth is
+  // held (the stringer keeps rising with the rocker, no dip), and where the nose wraps round (the last couple of inches
+  // of width) the rail rises to meet it, as the rail of a round nose wraps up to the stringer at the front
+  const dTip = Math.min(p.length - xi, TAIL_TYPES[p.tail_type].closes ? xi : Infinity);
+  let conE = con;
+  if (con > 0 && dTip < 12) { const hold = Math.max(bottomAt(p, xi > p.length / 2 ? p.length - 12 : 12)[0], 0), g = smoother(1 - dTip / 12); conE = con + (Math.max(con, hold) - con) * g; }
+  const gOut = conE > 0 ? smoother(clip((3.5 - hi) / 3.3, 0, 1)) : 0;
+  const contour = (yr) => { const eta = clip((yi + (yr * (hi - yi)) / hs) / hs, 0, 1); return conE * (1 - (1 - gOut) * eta ** cq) + (dbl * eta ** 1.5 * (1 - eta) ** 2) / K2 + vee * eta; };
   // the deck: from the stringer round to the rail apex (a superellipse, as before), then the deck contours
   const dc = p.deck_contours && p.deck_contours.length ? deckContoursAt(p, xi) : null;
   const dtl = p.tools && p.tools.length ? deckToolsAt(p, xi) : null;
