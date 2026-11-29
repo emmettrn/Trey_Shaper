@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=43';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=44';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -481,7 +481,7 @@ function cleanBottom(p) {
     const depth = Number.isFinite(r.depth) ? clip(r.depth, 0, 0.75) : 0, depth2 = Number.isFinite(r.depth2) ? clip(r.depth2, 0, 0.75) : 0;
     const [c, d, v] = BOTTOM_TYPES[type](depth, depth2);
     const x = clip(posToX({ pos: r.pos, from }, L), 0, L);
-    const base = { pos: r.pos, from, type, depth, depth2, src: rows.length + stretches.length };
+    const base = { pos: r.pos, from, type, depth, depth2, w: Number.isFinite(+r.w) && r.w !== null ? clip(+r.w, 0, 1) : clip(p.concave_width ?? 0.5, 0, 1), src: rows.length + stretches.length };
     const x2 = r.to && Number.isFinite(r.to.pos) ? clip(posToX({ pos: r.to.pos, from: fromOf(r.to.from) }, L), 0, L) : null;
     if (x2 === null || Math.abs(x2 - x) < 0.5) { rows.push({ ...base, x, c, d, v }); continue; }
     // a stretch ("single concave from 3 off the nose until 1 behind center"): full depth at its deepest
@@ -537,13 +537,13 @@ function cleanBottom(p) {
 function bottomCurves(p) {
   const rows = p.bottom;
   if (!rows.length) return null;
-  const L = p.length, xs = [], C = [], D = [], V = [];
-  const push = (x, c, d, v) => { xs.push(x); C.push(c); D.push(d); V.push(v); };
-  if (rows[0].x > 0.5) push(0, rows[0].c, rows[0].d, rows[0].v);
-  for (const r of rows) push(r.x, r.c, r.d, r.v);
-  if (rows[rows.length - 1].x < L - 0.5) push(L, 0, 0, 0);
-  if (xs.length < 2) push(L, C[0], D[0], V[0]);
-  return { xs, C, D, V, mC: pchipSlopes(xs, C, true, true), mD: pchipSlopes(xs, D, true, true), mV: pchipSlopes(xs, V, true, true) };
+  const L = p.length, xs = [], C = [], D = [], V = [], Wd = [];
+  const push = (x, c, d, v, w) => { xs.push(x); C.push(c); D.push(d); V.push(v); Wd.push(w); };
+  if (rows[0].x > 0.5) push(0, rows[0].c, rows[0].d, rows[0].v, rows[0].w);
+  for (const r of rows) push(r.x, r.c, r.d, r.v, r.w);
+  if (rows[rows.length - 1].x < L - 0.5) push(L, 0, 0, 0, rows[rows.length - 1].w);
+  if (xs.length < 2) push(L, C[0], D[0], V[0], Wd[0]);
+  return { xs, C, D, V, W: Wd, mC: pchipSlopes(xs, C, true, true), mD: pchipSlopes(xs, D, true, true), mV: pchipSlopes(xs, V, true, true), mW: pchipSlopes(xs, Wd, true, true) };
 }
 
 /** [single concave (negative = roll), double concave, vee] depths at x, before any slice adjustment. */
@@ -552,10 +552,13 @@ const smax = (a, b, k = 0.01) => (a + b + Math.sqrt((a - b) * (a - b) + k * k)) 
 const stronger = (a, b) => (a >= 0 && b >= 0 ? smax(a, b) : a <= 0 && b <= 0 ? -smax(-a, -b) : a + b);
 function bottomAt(p, x) {
   const b = p._bottom, S = p.bottom.stretches || [];
-  if (!b && !S.length) return [concaveAt(p, x), 0, veeAt(p, x)];             // the simple Concave / Vee sliders
+  if (!b && !S.length) return [concaveAt(p, x), 0, veeAt(p, x), clip(p.concave_width ?? 0.5, 0, 1)];   // the simple Concave / Vee sliders
   let out = [0, 0, 0];
-  if (b) { const xq = clip(x, b.xs[0], b.xs[b.xs.length - 1]); out = [hermiteAt(b.xs, b.C, b.mC, xq), hermiteAt(b.xs, b.D, b.mD, xq), hermiteAt(b.xs, b.V, b.mV, xq)]; }
-  for (const st of S) { const [c, d, v] = st.at(x); out = [stronger(out[0], c), stronger(out[1], d), stronger(out[2], v)]; }
+  // the concave's width: each contour's own, weighted by how much concave (or roll) it gives here
+  let ws = 0, wn = 0;
+  if (b) { const xq = clip(x, b.xs[0], b.xs[b.xs.length - 1]); out = [hermiteAt(b.xs, b.C, b.mC, xq), hermiteAt(b.xs, b.D, b.mD, xq), hermiteAt(b.xs, b.V, b.mV, xq)]; const a = Math.abs(out[0]) + 1e-6; ws += a * clip(hermiteAt(b.xs, b.W, b.mW, xq), 0, 1); wn += a; }
+  for (const st of S) { const [c, d, v] = st.at(x); out = [stronger(out[0], c), stronger(out[1], d), stronger(out[2], v)]; const a = Math.abs(c) + 1e-9; ws += a * st.w; wn += a; }
+  out.push(wn > 0 ? ws / wn : clip(p.concave_width ?? 0.5, 0, 1));
   return out;
 }
 
@@ -825,15 +828,15 @@ function tagPts(pts, tags) {
 /** The outline's control points: knots at 12", the wide point (level) and 12" from the nose, and a diamond's corners. */
 export function fitOutlinePts(x, h, L, { corners = [], tol = 0.05, max = 10 } = {}) {
   let iw = 0; for (let i = 1; i < h.length; i++) if (h[i] > h[iw]) iw = i;
-  return tagPts(fitPts(x, h, L, { at: [12, L - 12], level: x[iw], corners, tol, max }), [['w', x[iw]], ['t12', 12], ['n12', L - 12]]);
+  return tagPts(fitPts(x, h, L, { level: x[iw], corners, tol, max }), [['w', x[iw]], ['t12', 12], ['n12', L - 12]]);
 }
 /** The rocker's and deck's control points, from the bottom (zb) and the thickness (t, before any scaling). */
-export function fitProfilePts(x, zb, t, L, { tol = 0.04, max = 6 } = {}) {
+export function fitProfilePts(x, zb, t, L, { tol = 0.05, max = 5 } = {}) {
   let il = 0, it = 0; for (let i = 1; i < zb.length; i++) { if (zb[i] < zb[il]) il = i; if (t[i] > t[it]) it = i; }
   const deck = Float64Array.from(zb, (v, i) => v + t[i]);
   return {
-    rocker: tagPts(fitPts(x, zb, L, { at: [12, L - 12], level: x[il], tol, max }), [['w', x[il]], ['t12', 12], ['n12', L - 12]]),
-    deck: tagPts(fitPts(x, deck, L, { at: [12, L - 12, x[it]], tol, max }), [['thick', x[it]], ['t12', 12], ['n12', L - 12]]),
+    rocker: tagPts(fitPts(x, zb, L, { level: x[il], tol, max }), [['w', x[il]], ['t12', 12], ['n12', L - 12]]),
+    deck: tagPts(fitPts(x, deck, L, { at: [x[it]], tol, max }), [['thick', x[it]], ['t12', 12], ['n12', L - 12]]),
   };
 }
 
@@ -1103,7 +1106,7 @@ const sMin = (a, b) => { const k = Math.min(0.015, 0.3 * b); if (!(k > 1e-6)) re
 const softCap = (v, cap) => (v > 0 && cap > 0 ? (v ** -8 + cap ** -8) ** -0.125 : Math.max(Math.min(v, cap), 0));
 function sectionShape(p, x, d, t) {
   const g = (k) => (d ? d[k] : 0);
-  const [c0, d0, v0] = bottomAt(p, x);
+  const [c0, d0, v0, w0] = bottomAt(p, x);
   let con = clip(c0 + g('concave'), -0.5, 0.75), dbl = clip(d0 + g('double'), 0, 0.75);
   const lift = Math.abs(con) + dbl, cap = 0.5 * t;                // never carve more than half the thickness
   if (lift > cap) { const f = cap / lift; con *= f; dbl *= f; }
@@ -1114,7 +1117,7 @@ function sectionShape(p, x, d, t) {
     tuck: clip(railTuckAt(p, x).w + g('rail_tuck_in'), 0, 4),
     hard: clip(railTuckAt(p, x).hard + g('edge'), 0, 1),
     dome: clip(p.deck_dome + g('deck_dome'), 0, 1),
-    con, dbl, vee: softCap(clip(v0 + g('vee'), 0, 0.75), 0.6 * t * (p.rail_apex_in !== null ? apexRatio(p.rail_apex_in + g('rail_apex_in'), t) : clip(p.rail_apex + g('rail_apex'), 0.15, 0.6))),   // never lifts the rail past its apex
+    cw: w0, con, dbl, vee: softCap(clip(v0 + g('vee'), 0, 0.75), 0.6 * t * (p.rail_apex_in !== null ? apexRatio(p.rail_apex_in + g('rail_apex_in'), t) : clip(p.rail_apex + g('rail_apex'), 0.15, 0.6))),   // never lifts the rail past its apex
     // the rail apex arms (slices only): angle in from upright (degrees) and length (fraction of the height that side spans)
     pd: clip(g('apex_deck_angle'), 0, PINCH_MAX), ld: clip(g('apex_deck_arm'), 0, ARM_MAX),
     pb: clip(g('apex_bottom_angle'), 0, PINCH_MAX), lb: clip(g('apex_bottom_arm'), 0, ARM_MAX),
@@ -1504,7 +1507,7 @@ function cleanTools(p) {
     tool.L = L;
     tool.center = t.center === 'flat' || t.center === 'custom' ? t.center : 'blend';
     const cp = (Array.isArray(t.cpts) ? t.cpts : []).filter((q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1]))
-      .map((q) => [clip(+q[0], 0, 1), clip(+q[1], 0, 0.75)]).sort((a, b) => a[0] - b[0]);
+      .map((q) => (Number.isFinite(+q[2]) && q[2] !== null ? [clip(+q[0], 0, 1), clip(+q[1], 0, 0.75), +q[2]] : [clip(+q[0], 0, 1), clip(+q[1], 0, 0.75)])).sort((a, b) => a[0] - b[0]);
     tool.cpts = cp.length >= 2 ? cp.slice(0, 24) : [[0, 0], [0.33, tool.depth], [1, 0]];
     if (tool.center === 'custom' && cp.length < 2) tool.center = 'blend';
     // deck tools (step deck, step tail, pockets): single, blended center, and which side of the edges steps down
@@ -1526,13 +1529,28 @@ function toolShapeAt(tool, x) {
 }
 
 /** How deep a tool is at spot x (inches), from its center line. */
+/** Slopes of a custom concave line at its points: a point's own (its arm) or a smooth one (Fritsch-Carlson). */
+export function customSlopes(c) {
+  const n = c.length, d = [];
+  for (let i = 0; i < n - 1; i++) d.push((c[i + 1][1] - c[i][1]) / Math.max(c[i + 1][0] - c[i][0], 1e-9));
+  return c.map((q, i) => {
+    if (Number.isFinite(q[2])) return q[2];
+    if (i === 0) return d[0]; if (i === n - 1) return d[n - 2];
+    return d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i]);
+  });
+}
 function toolDepth(tool, x, zbAt = tool.zbAt) {
   const u = (tool.x1 - x) / tool.len;
   if (tool.center === 'custom') {
+    // a smooth line through the points (no kink at them): each point's slope is its arm's (q[2], depth per share of
+    // the length) or, without one, a smooth one from its neighbours
     const c = tool.cpts;
     if (u <= c[0][0]) return c[0][1];
-    for (let i = 1; i < c.length; i++) if (u <= c[i][0]) return c[i - 1][1] + ((u - c[i - 1][0]) / Math.max(c[i][0] - c[i - 1][0], 1e-9)) * (c[i][1] - c[i - 1][1]);
-    return c[c.length - 1][1];
+    if (u >= c[c.length - 1][0]) return c[c.length - 1][1];
+    const m = customSlopes(c);
+    let i = 1; while (i < c.length - 1 && u > c[i][0]) i++;
+    const h = Math.max(c[i][0] - c[i - 1][0], 1e-9), t = (u - c[i - 1][0]) / h, t2 = t * t, t3 = t2 * t;
+    return Math.max((2 * t3 - 3 * t2 + 1) * c[i - 1][1] + (t3 - 2 * t2 + t) * h * m[i - 1] + (-2 * t3 + 3 * t2) * c[i][1] + (t3 - t2) * h * m[i], 0);
   }
   if (tool.center === 'flat' && zbAt) {                  // straight from the rocker at one end to the rocker at the other (on the board)
     const a = clip(tool.x0, 0, tool.L), b = clip(tool.x1, 0, tool.L);
@@ -1772,67 +1790,102 @@ function beakF(p, x) {
 const SEC_F = ['x', 'y', 'aL', 'lL', 'aR', 'lR'];
 const cleanSecPt = (o) => ({ x: +o.x, y: +o.y, aL: +o.aL, lL: Math.max(+o.lL || 0, 0), aR: +o.aR, lR: Math.max(+o.lR || 0, 0), c: !!o.c, ...(o.m ? { m: String(o.m) } : {}) });
 /** How a shaped section differs from the section it started as (both sampled the same way), in shares. */
-const SEC_DELTA = new WeakMap();
-function secEditDelta(c) {
-  if (!SEC_DELTA.has(c)) {
-    const [u1, v1] = secLine(c.pts), [u0, v0] = secLine(c.o);
-    SEC_DELTA.set(c, [u1.map((v, k) => v - u0[k]), v1.map((v, k) => v - v0[k])]);
-  }
-  return SEC_DELTA.get(c);
+// a section line kept small: each part (deck stringer -> apex, apex -> rail edge, edge -> bottom stringer) as NC
+// samples evenly along its length, in shares (across: of the half width, up: of the thickness)
+const NC = 31, PARTS = [[0, KA], [KA, KA + NR - 1], [KA + NR - 1, K - 1]];
+/** Compact samples of a line sampled like secSample (each part evenly along its length already). */
+function compactEven(U, V) {
+  const u = [], v = [];
+  for (const [a, b] of PARTS) for (let j = 0; j < NC; j++) { const f = a + ((b - a) * j) / (NC - 1), i0 = Math.min(Math.floor(f), b - 1), r = f - i0; u.push(U[i0] * (1 - r) + U[i0 + 1] * r); v.push(V[i0] * (1 - r) + V[i0 + 1] * r); }
+  return { u, v };
 }
-/** The shaped sections' changes at x. Toward the nearer tip a change holds (an apex brought down in front of the tail
- *  stays down to the tail, as a share of the thickness); toward the middle it eases out by the wide point (or 8"
- *  past the section), and between two shaped sections it blends from one to the other. null when nothing applies. */
-function secDeltaAt(p, x) {
-  const E = (p.section_pts || []).filter((c) => c.o).sort((a, b) => a.x - b.x);
-  if (!E.length) return null;
-  const L = p.length, xw = L / 2 + p.wide_point_offset, Z0 = null;
-  const A = E.map((c) => ({ x: c.x, d: secEditDelta(c) }));
-  if (E[0].x > xw) A.unshift({ x: Math.min(xw, E[0].x - 8), d: Z0 });
-  if (E[E.length - 1].x < xw) A.push({ x: Math.max(xw, E[E.length - 1].x + 8), d: Z0 });
-  const n = A.length, xs = A.map((a) => a.x);
-  const val = (j, w, k) => (A[j].d ? A[j].d[w][k] : 0);
-  if (x <= xs[0]) return A[0].d;
-  if (x >= xs[n - 1]) return A[n - 1].d;
-  let i = 0; while (i < n - 2 && xs[i + 1] < x) i++;
-  if (!A[i].d && !A[i + 1].d) return null;
-  const h = xs[i + 1] - xs[i], t = (x - xs[i]) / h, t2 = t * t, t3 = t2 * t;
-  const h00 = 2 * t3 - 3 * t2 + 1, h10 = (t3 - 2 * t2 + t) * h, h01 = -2 * t3 + 3 * t2, h11 = (t3 - t2) * h;
-  const slope = (w, k, j) => {
-    if (j === 0 || j === n - 1) return 0;
-    const a = (val(j, w, k) - val(j - 1, w, k)) / (xs[j] - xs[j - 1]), b = (val(j + 1, w, k) - val(j, w, k)) / (xs[j + 1] - xs[j]);
-    if (a * b <= 0) return 0;
-    const w1 = 2 * (xs[j + 1] - xs[j]) + (xs[j] - xs[j - 1]), w2 = (xs[j + 1] - xs[j]) + 2 * (xs[j] - xs[j - 1]);
-    return (w1 + w2) / (w1 / a + w2 / b);
-  };
-  const out = [new Float64Array(K), new Float64Array(K)];
-  for (const w of [0, 1]) for (let k = 0; k < K; k++) out[w][k] = h00 * val(i, w, k) + h10 * slope(w, k, i) + h01 * val(i + 1, w, k) + h11 * slope(w, k, i + 1);
-  return out;
-}
-/** Add the shaped sections' changes to a section built from the settings: each sample takes the change at the same
- *  share of the way along its part of the line (deck stringer -> apex, apex -> rail edge, edge -> bottom stringer). */
-function secAddEdits(p, xi, hi, yi, zbi, tt, Y, Z) {
-  const D = secDeltaAt(p, xi);
-  if (!D) return;
-  const w = Math.max(hi - yi, 1e-6), T = Math.max(tt, 1e-6);
-  for (const [a, b] of [[0, KA], [KA, KA + NR - 1], [KA + NR - 1, K - 1]]) {
+/** Compact samples of a section as built (Y, Z in inches): shares, each part resampled evenly along its length. Also
+ *  returns each sample's place along its part (0..1), to put changes back. */
+function compactArc(Y, Z, yi, w, zbi, T) {
+  const u = [], v = [], F = new Float64Array(K);
+  for (const [a, b] of PARTS) {
     const S = [0];
     for (let k = a + 1; k <= b; k++) S.push(S[S.length - 1] + Math.hypot((Y[k] - Y[k - 1]) / w, (0.25 * (Z[k] - Z[k - 1])) / T) + 1e-12);
     const tot = S[S.length - 1];
-    for (let k = a; k <= b; k++) {
-      if (k === b && b !== K - 1) continue;               // a part's last sample is the next part's first
-      const f = (S[k - a] / tot) * (b - a), j = Math.min(Math.floor(f), b - a - 1), r = f - j;
-      const du = D[0][a + j] * (1 - r) + D[0][a + j + 1] * r, dv = D[1][a + j] * (1 - r) + D[1][a + j + 1] * r;
-      Y[k] += du * w; Z[k] += dv * T;
+    for (let k = a; k <= b; k++) F[k] = S[k - a] / tot;
+    let m = 0;
+    for (let j = 0; j < NC; j++) {
+      const s0 = (tot * j) / (NC - 1); while (m < S.length - 2 && S[m + 1] < s0) m++;
+      const r = clip((s0 - S[m]) / (S[m + 1] - S[m]), 0, 1), k = a + m;
+      u.push(((Y[k] + r * (Y[k + 1] - Y[k])) - yi) / w); v.push(((Z[k] + r * (Z[k + 1] - Z[k])) - zbi) / T);
     }
   }
+  return { u, v, F };
+}
+/** A board's section at x as compact shares (for a shaped section's reference). */
+/** A section's control points as compact shares. */
+export function secCompact(pts) { const [U, V] = secLine(pts), c = compactEven(U, V); return { u: c.u.map((q) => +q.toFixed(5)), v: c.v.map((q) => +q.toFixed(5)) }; }
+export function secShapeAt(board, x) {
+  const s = sectionAt(board, x), yi = Math.max(s.yin || 0, 0);
+  const Y = Float64Array.from([...s.deck.y, ...[...s.bottom.y].reverse()]), Z = Float64Array.from([...s.deck.z, ...[...s.bottom.z].reverse()]);
+  const c = compactArc(Y, Z, yi, Math.max(s.h - yi, 1e-6), 0, Math.max(s.t, 1e-6));
+  return { u: c.u.map((q) => +q.toFixed(5)), v: c.v.map((q) => +q.toFixed(5)) };
+}
+/** A shaped section's points as compact shares, and its change: points minus its reference r (r = the settings-only
+ *  section when it was opened, adjusted so that opening it changes nothing). */
+const SEC_EDIT = new WeakMap();
+function secEdit(c) {
+  if (!SEC_EDIT.has(c)) {
+    // P: the shape it draws, put right by what its points could not quite follow when it was opened (s), so the board
+    // there is what was shown until the points move
+    const [U, V] = secLine(c.pts), P0 = compactEven(U, V), S = c.s || { u: P0.u.map(() => 0), v: P0.v.map(() => 0) };
+    const P = { u: P0.u.map((q, i) => q + S.u[i]), v: P0.v.map((q, i) => q + S.v[i]) };
+    SEC_EDIT.set(c, { P, d: { u: P0.u.map((q, i) => q - c.r.u[i]), v: P0.v.map((q, i) => q - c.r.v[i]) } });
+  }
+  return SEC_EDIT.get(c);
+}
+/** Add the shaped sections to a section built from the settings. Between shaped sections their changes blend; toward
+ *  the far end they ease out to nothing at the far tip; toward the near tip the shaped section's own deck and rail
+ *  shape carries on (as shares, so it tapers with the board instead of the settings' rail coming back), while the
+ *  bottom keeps the change (tools and channels stay). */
+function secAddEdits(p, xi, hi, yi, zbi, tt, Y, Z) {
+  const E = (p.section_pts || []).filter((c) => c.r && c.e).sort((a, b) => a.x - b.x);
+  if (!E.length) return;
+  const w = Math.max(hi - yi, 1e-6), T = Math.max(tt, 1e-6), L = p.length, xw = L / 2 + p.wide_point_offset;
+  const C = compactArc(Y, Z, yi, w, zbi, T), N = 3 * NC;
+  let D = null;
+  const tip = (c) => { const ed = secEdit(c); D = { u: [], v: [] }; for (let i = 0; i < N; i++) { const shape = i < 2 * NC; D.u.push(shape ? ed.P.u[i] - C.u[i] : ed.d.u[i]); D.v.push(shape ? ed.P.v[i] - C.v[i] : ed.d.v[i]); } };
+  if (xi <= E[0].x && E[0].x <= xw) tip(E[0]);
+  else if (xi >= E[E.length - 1].x && E[E.length - 1].x >= xw) tip(E[E.length - 1]);
+  else {
+    const A = E.map((c) => ({ x: c.x, d: secEdit(c).d }));
+    if (E[0].x > xw) A.unshift({ x: 0, d: null });
+    if (E[E.length - 1].x < xw) A.push({ x: L, d: null });
+    const n = A.length, xs = A.map((a) => a.x);
+    let i = 0; while (i < n - 2 && xs[i + 1] < xi) i++;
+    const val = (j, f, k) => (A[j].d ? A[j].d[f][k] : 0);
+    const h = xs[i + 1] - xs[i], t = clip((xi - xs[i]) / h, 0, 1), t2 = t * t, t3 = t2 * t;
+    const h00 = 2 * t3 - 3 * t2 + 1, h10 = (t3 - 2 * t2 + t) * h, h01 = -2 * t3 + 3 * t2, h11 = (t3 - t2) * h;
+    const slope = (f, k, j) => {
+      if (j === 0 || j === n - 1) return 0;
+      const a = (val(j, f, k) - val(j - 1, f, k)) / (xs[j] - xs[j - 1]), b = (val(j + 1, f, k) - val(j, f, k)) / (xs[j + 1] - xs[j]);
+      if (a * b <= 0) return 0;
+      const w1 = 2 * (xs[j + 1] - xs[j]) + (xs[j] - xs[j - 1]), w2 = (xs[j + 1] - xs[j]) + 2 * (xs[j] - xs[j - 1]);
+      return (w1 + w2) / (w1 / a + w2 / b);
+    };
+    D = { u: [], v: [] };
+    for (let k = 0; k < N; k++) for (const f of ['u', 'v']) D[f].push(h00 * val(i, f, k) + h10 * slope(f, k, i) + h01 * val(i + 1, f, k) + h11 * slope(f, k, i + 1));
+  }
+  PARTS.forEach(([a, b], pi) => {
+    for (let k = a; k <= b; k++) {
+      if (k === b && b !== K - 1) continue;
+      const f = C.F[k] * (NC - 1), j = Math.min(Math.floor(f), NC - 2), r = f - j, q = pi * NC + j;
+      Y[k] += (D.u[q] * (1 - r) + D.u[q + 1] * r) * w; Z[k] += (D.v[q] * (1 - r) + D.v[q + 1] * r) * T;
+    }
+  });
 }
 function cleanSecPts(sp) {
   if (!Array.isArray(sp) || !sp.length) return null;
   const q = sp.filter((c) => c && Number.isFinite(+c.x) && Array.isArray(c.pts)).map((c) => ({ x: +c.x, ...(c.e ? { e: true } : {}), ...(c.u ? { u: true } : {}),
-    pts: c.pts.map(cleanSecPt), ...(Array.isArray(c.o) ? { o: c.o.map(cleanSecPt) } : {}) }))
+    pts: c.pts.map(cleanSecPt), ...(c.r && Array.isArray(c.r.u) && c.r.u.length === 3 * NC ? { r: { u: c.r.u.map(Number), v: c.r.v.map(Number) } } : {}),
+    ...(c.s && Array.isArray(c.s.u) && c.s.u.length === 3 * NC ? { s: { u: c.s.u.map(Number), v: c.s.v.map(Number) } } : {}) }))
     .sort((a, b) => a.x - b.x);
-  if (!q.length || q.some((c) => c.pts.length < 4 || (c.o && c.o.length < 4) || c.pts.some((o) => SEC_F.some((f) => !Number.isFinite(o[f]))))) return null;
+  if (!q.length || q.some((c) => c.pts.length < 4 || c.pts.some((o) => SEC_F.some((f) => !Number.isFinite(o[f]))))) return null;
   for (const c of q) {
     const P = c.pts, n = P.length; P[0].x = 0; P[0].y = 1; P[n - 1].x = 0; P[0].aL = P[0].aR = 0; P[n - 1].aL = P[n - 1].aR = Math.PI;
     const a = P.find((o) => o.m === 'apex'); if (a) { a.x = 1; a.aL = a.aR = -Math.PI / 2; }
@@ -2013,7 +2066,8 @@ function fitSectionAt(s) {
   const id = near(deck, 0.55), flat = bot.slice(ie), ib = ie + clip(near(flat, Math.min(0.5, 0.5 * flat[0][0])), 3, flat.length - 4);   // the bottom point halfway in from the edge when the edge is past halfway in
   const all = [...deck, ...bot];                       // one line: 0 deck stringer .. KA apex .. bottom stringer
   // a point half way round the rail too: the rail's turn is the part the light picks out
-  const ks = [0, id, KA, KA + Math.round(ie / 2), KA + ie, KA + ib, all.length - 1], tags = ['ds', null, 'apex', null, 'edge', null, 'bs'];
+  // as few points as a section needs: deck stringer, rail apex, rail edge, bottom stringer (add more by clicking the line)
+  const ks = [0, KA, KA + ie, all.length - 1], tags = ['ds', 'apex', 'edge', 'bs'];
   const unit = (v) => { const l = Math.hypot(v[0], v[1]); return l > 1e-12 ? [v[0] / l, v[1] / l] : [1, 0]; };
   const dir = (k, side) => { const a = clip(k + (side < 0 ? -6 : 0), 0, all.length - 1), b = clip(k + (side > 0 ? 6 : 0), 0, all.length - 1); return unit([all[b][0] - all[a][0], all[b][1] - all[a][1]]); };
   const tan = ks.map((k, i) => {
@@ -2080,7 +2134,7 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   // Always across the whole board from the stringer: a swallow's halves are cut out of the same bottom
   // concave_width shapes how the depth carries out: 1 - eta^q, q = 2 at 0.5 (as before), toward 1 (deep only at the
   // stringer, a vee-like dish) at 0, toward 6 (deep most of the way out, easing off near the rails) at 1
-  const cq = 1 + 5 * clip(p.concave_width ?? 0.5, 0, 1) ** 2.32;
+  const cq = 1 + 5 * clip(sh.cw ?? p.concave_width ?? 0.5, 0, 1) ** 2.32;
   const contour = (yr) => { const eta = clip((yi + (yr * (hi - yi)) / hs) / hs, 0, 1); return con * (1 - eta ** cq) + (dbl * eta ** 1.5 * (1 - eta) ** 2) / K2 + vee * eta; };
   // the deck: from the stringer round to the rail apex (a superellipse, as before), then the deck contours
   const dc = p.deck_contours && p.deck_contours.length ? deckContoursAt(p, xi) : null;

@@ -1260,15 +1260,6 @@ export const GROUPS = [
   {
     "name": "Bottom",
     "fields": [
-      {
-        "key": "concave_width",
-        "label": "Concave width",
-        "min": 0,
-        "max": 1,
-        "step": 0.01,
-        "unit": "frac",
-        "help": "how the concave's depth carries out toward the rails: low = deep only near the stringer, high = deep most of the way out, easing off near the rails"
-      }
     ]
   }
 ];

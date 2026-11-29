@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=43';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=43';
-import { importS3dx, setSectionAt } from './s3dx.js?v=43';
-import { exportS3dx } from './s3dxout.js?v=43';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=43';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=44';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=44';
+import { importS3dx, setSectionAt } from './s3dx.js?v=44';
+import { exportS3dx } from './s3dxout.js?v=44';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=44';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -302,7 +302,7 @@ function renderBottomTable() {
   if (!box) return;
   const xn = (r) => L - posToX(r, L);
   P.bottom.sort((p, q) => xn(p) - xn(q));
-  box.innerHTML = P.section_pts ? '<div class="help">The sections are control points: the bottom shape (concave, vee) is in them. These stretches come back if the Sections graph\'s Control points are switched off.</div>' : '';
+  box.innerHTML = '';
   for (const r of P.bottom) {
     const el = document.createElement('div');
     el.className = 'brow';
@@ -316,8 +316,11 @@ function renderBottomTable() {
         <div class="trow blends">${BLEND_ROW}</div></div>
       <div class="line2"><select class="type" aria-label="Contour">${BOTTOM_OPTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
         <input class="cell d1" type="text" spellcheck="false"><input class="cell d2" type="text" spellcheck="false">
-        <button class="ghost until" title="Make this a stretch: the same contour from here until another spot">until…</button></div>`;
+        <button class="ghost until" title="Make this a stretch: the same contour from here until another spot">until…</button></div>
+      <div class="trow cw" title="how the depth carries out toward the rails: low = deep only near the stringer, high = deep most of the way out, easing off near the rails"><span>width</span><input type="range" class="cwr" min="0" max="1" step="0.01" aria-label="Concave width"><span class="cwv"></span></div>`;
     const q = (s) => el.querySelector(s);
+    el.querySelector('.cwr').addEventListener('input', (e) => { r.w = +e.target.value; paint(); schedule(); });
+    el.querySelector('.cwr').addEventListener('change', () => saveLocal());
     const paint = () => {
       const names = BOTTOM_DEPTHS[r.type];
       q('.line2').className = `line2 ${['none', 'one', ''][names.length]}`;
@@ -327,6 +330,8 @@ function renderBottomTable() {
       q('.d1').setAttribute('aria-label', q('.d1').title); q('.d2').setAttribute('aria-label', q('.d2').title);
       q('.pos').value = fracIn(showPos(r));
       q('.line3').hidden = !r.to; q('.until').hidden = !!r.to; q('.line4').hidden = !r.to;
+      q('.cw').hidden = !['concave', 'roll', 'concave_double'].includes(r.type);
+      const wv = Number.isFinite(+r.w) && r.w !== null ? +r.w : 0.5; q('.cwr').value = wv; q('.cwv').textContent = wv < 0.34 ? 'narrow' : wv > 0.66 ? 'wide' : 'medium';
       if (r.to) paintDeep(q, r, state.board?.params.bottom?.stretches?.find((S) => S.pos === r.pos && S.from === fromOf(r.from) && S.to.pos === r.to.pos), L);
       if (r.to) { q('.pos2').value = fracIn(showPos(r.to)); q('.from2').value = fromKey(r.to); }
     };
@@ -825,6 +830,14 @@ function drawToolCenters(v, ctx, data) {
     v.point(ctx, { x, y: zbAt(x) + a[1], kind: 'anchor', color: TOOL_COL, tool: true,
       drag: (wx, wy) => { if (!end) a[0] = clip((tool.x1 - wx) / tool.len, lo, hi); const xx = clip(X(a[0]), 0, data.params.length); a[1] = clip(+(wy - zbAt(xx)).toFixed(4), 0, 0.75); },
       remove: end || arr.length <= 2 ? null : () => dropFrom(arr, a) });
+    // its arms: the line's slope through the point (drag to smooth the blend)
+    const m = customSlopes(arr)[i], du = 0.06 * Math.min((hi - lo) || 0.1, 0.3) / 0.1 * 0.1 + 0.03;
+    for (const sd of [-1, 1]) {
+      if ((sd < 0 && i === 0) || (sd > 0 && i === arr.length - 1)) continue;
+      const uq = a[0] + sd * du, xa = clip(X(uq), 0, data.params.length);
+      v.point(ctx, { x: xa, y: zbAt(x) + a[1] + sd * m * du, kind: 'arm', color: 'rgba(126,200,255,.7)', ax: x, ay: zbAt(x) + a[1], tool: true,
+        drag: (wx, wy) => { const uu = (tool.x1 - wx) / tool.len - a[0]; if (Math.abs(uu) > 1e-4) a[2] = +((wy - zbAt(x) - a[1]) / uu).toFixed(4); } });
+    }
   });
   const cx = shaping.pts.map((q) => q.x), cy = shaping.pts.map((q) => q.zb + q.depth);
   v.handles = v.handles.filter((h) => h.tool);           // only this line's points answer while shaping it
@@ -836,7 +849,7 @@ function drawToolCenters(v, ctx, data) {
       return { fn: (x2, y2) => { a[0] = clip((tool.x1 - x2) / tool.len, 0.01, 0.99); a[1] = clip(y2 - zbAt(clip(x2, 0, data.params.length)), 0, 0.75); }, undo: () => dropFrom(arr, a) };
     },
   }];
-  v.text(ctx, 'concave center line: drag points up (deeper) or down · click the line to add a point (each one is a kink)', v.X(data.params.length / 2), v.Y(Math.max(...cy)) - 18, TOOL_COL);
+  v.text(ctx, 'concave center line: drag points up (deeper) or down, their arms to smooth the blend · click the line to add a point', v.X(data.params.length / 2), v.Y(Math.max(...cy)) - 18, TOOL_COL);
   return true;
 }
 /* Sliders for the cross section picked in the Sections graph. They show that section's own
@@ -1067,7 +1080,21 @@ function refitEnd(P, end) {
     const nose = end === 'nose', xa = nose ? L - 12 : 0, xb = nose ? L : 12, X = [], H = [];
     for (let i = 0; i < pr.x.length; i++) if (pr.x[i] >= xa - 1e-9 && pr.x[i] <= xb + 1e-9) { X.push(pr.x[i]); H.push(pr.h[i]); }
     const fit = fitPts(X, H, L, { corners: !nose && p.tail_type === 'diamond' ? [p.diamond_depth] : [], tol: 0.06, max: 4 });
-    const k12 = old.find((o) => o.m === (nose ? 'n12' : 't12')) || old.reduce((a2, o) => (Math.abs(o.x - (nose ? L - 12 : 12)) < Math.abs(a2.x - (nose ? L - 12 : 12)) ? o : a2));
+    // a point right at 12" (split in, so the outline doesn't change) to join the new end onto
+    const x12 = nose ? L - 12 : 12;
+    let k12 = old.find((o) => Math.abs(o.x - x12) < 0.05);
+    if (!k12) {
+      let i = 0; while (i < old.length - 2 && old[i + 1].x < x12) i++;
+      const a = old[i], b2 = old[i + 1], P0 = [a.x, a.y], P1 = armEnd(a, 1), P2 = armEnd(b2, -1), P3 = [b2.x, b2.y];
+      const Xt = (t) => { const u = 1 - t; return u * u * u * P0[0] + 3 * u * u * t * P1[0] + 3 * u * t * t * P2[0] + t * t * t * P3[0]; };
+      let lo = 0, hi = 1; for (let it = 0; it < 40; it++) { const m = (lo + hi) / 2; if (Xt(m) < x12) lo = m; else hi = m; }
+      const t = (lo + hi) / 2, mix = (p1, q1) => [p1[0] + t * (q1[0] - p1[0]), p1[1] + t * (q1[1] - p1[1])];
+      const A = mix(P0, P1), B = mix(P1, P2), C = mix(P2, P3), D2 = mix(A, B), E = mix(B, C), F = mix(D2, E);
+      a.lR = Math.hypot(A[0] - P0[0], A[1] - P0[1]); b2.lL = Math.hypot(P3[0] - C[0], P3[1] - C[1]);
+      const ang = Math.atan2(E[1] - D2[1], E[0] - D2[0]);
+      k12 = { x: F[0], y: F[1], aL: ang, lL: Math.hypot(F[0] - D2[0], F[1] - D2[1]), aR: ang, lR: Math.hypot(E[0] - F[0], E[1] - F[1]), c: false, m: nose ? 'n12' : 't12' };
+      old.splice(i + 1, 0, k12);
+    }
     // the new end meets the 12" point along its arm: the end's own point there is replaced by the old one
     const keep = old.filter((o) => (nose ? o.x <= k12.x : o.x >= k12.x));
     const ends = fit.filter((o) => (nose ? o.x > k12.x + 0.25 : o.x < k12.x - 0.25));
@@ -1171,7 +1198,7 @@ function applyParams(p, keepSel = null) {
   for (const [k, fe] of Object.entries(state.fieldEls)) fe.set(state.params[k]);
   for (const [k, ce] of Object.entries(state.cellEls)) ce.set(state.params[k]);
   if (!hist.restoring) autoPts(P);
-  if (!hist.restoring && P.section_pts && P.sec_v !== 5) migrateSecs(P);
+  if (!hist.restoring && P.section_pts && P.sec_v !== 6) migrateSecs(P);
   state.secSigV = undefined; state.secSel = null;
   if (P.section_pts) P.section_pts = P.section_pts.filter((c) => !(c.n && !c.e));   // a section opened and never shaped                       // control points unless they were switched off
   renderBottomTable();
@@ -2063,13 +2090,14 @@ function fitPtsNow(P, b, which) {
   const pr = which.includes('plan') && !P.outline_pts && P.wings ? buildBoard({ ...P, wings: false })._profiles : b._profiles;
   if (which.includes('plan') && !P.outline_pts) {
     // fitted, then faired: the bend changes evenly along the board and the outline only ever curves one way
-    P.outline_pts = fairOutline(fitOutlinePts(pr.x, pr.h, p.length, { corners: p.tail_type === 'diamond' ? [p.diamond_depth] : [], tol: 0.08, max: 8 }));
+    P.outline_pts = fitOutlinePts(pr.x, pr.h, p.length, { corners: p.tail_type === 'diamond' ? [p.diamond_depth] : [], tol: 0.1, max: 6 });
+    if (state.fairNext) P.outline_pts = fairOutline(P.outline_pts);   // a new board: faired (even bend, curving one way)
     P.anchors.outline = []; P.handles.outline = {};
     for (const r of P.marks || []) if (r.width !== undefined) r.width = null;
   }
   if (which.includes('sections') && !P.section_pts) {
     // sections are built from the settings; shaping one with control points (Edit here) adds its change on top
-    P.section_pts = []; P.sec_v = 5;
+    P.section_pts = []; P.sec_v = 6;
   }
   if (which.includes('profile') && !P.rocker_pts) {
     const f = fitProfilePts(pr.x, pr.zb, pr.traw, p.length);
@@ -2922,8 +2950,11 @@ function secBarClick(b) {
       // its points: the section as it is here now (other shaped sections' changes carried along included); what it
       // is measured against: the section the settings alone make here, so nothing moves until it is shaped
       const xs = clip(snap(x, 0.25), 0.5, L - 0.5), q = { ...P, section_pts: null };
-      const now = fitSectionPts(state.board, P, [xs])[0].pts, base = fitSectionPts(buildBoard(q), q, [xs])[0].pts;
-      c = { x: xs, pts: now, o: base, n: true };
+      // reference r = its points' own line - (the section shown - the settings-only section): opening it changes nothing,
+      // and from then on the board shows exactly what its points draw
+      const now = fitSectionPts(state.board, P, [xs])[0].pts, f = secCompact(now), k = secShapeAt(state.board, xs), o = secShapeAt(buildBoard(q), xs);
+      c = { x: xs, pts: now, r: { u: f.u.map((v, i) => v - k.u[i] + o.u[i]), v: f.v.map((v, i) => v - k.v[i] + o.v[i]) },
+        s: { u: k.u.map((v, i) => +(v - f.u[i]).toFixed(5)), v: k.v.map((v, i) => +(v - f.v[i]).toFixed(5)) }, n: true };
       sp.push(c); sp.sort((a, q2) => a.x - q2.x);
     }
     open(c); schedule(); return true;
@@ -3001,14 +3032,11 @@ const SEC_N = 7;                                       // points in a fitted sec
 /** Sections fitted before round 28 (a crease where a soft tuck met a roll or vee, and too few sections in the tail):
  *  the board's own sections are fitted again from scratch; a shaped one takes the change the sections around it took. */
 function migrateSecs(P) {
-  // round 30: sections are built from the settings; only shaped sections are kept, each measured against the section
-  // the settings make at its spot
+  // round 31: a shaped section keeps a compact reference line r; older ones get it from what they started as
   try {
-    const ed = (P.section_pts || []).filter((c) => c.e), q = { ...P, section_pts: null }, b = buildBoard(q);
-    const base = ed.length ? fitSectionPts(b, q, ed.map((c) => c.x)) : [];
-    P.section_pts = ed.map((c, i) => ({ x: c.x, pts: c.pts, o: base[i].pts, e: true }));
+    P.section_pts = (P.section_pts || []).filter((c) => c.e && (c.r || Array.isArray(c.o))).map((c) => ({ x: c.x, pts: c.pts, r: c.r || secCompact(c.o), e: true }));
   } catch (e) { console.error(e); P.section_pts = []; }
-  P.sec_v = 5;
+  P.sec_v = 6;
 }
 const SEC_SKIP = new Set(['outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'tools', 'deck_contours', 'swallow_rail', 'marks', 'anchors', 'handles', 'slices', 'target_volume', 'lock_volume']);
 const secSig = (P) => JSON.stringify(Object.keys(P).sort().filter((k) => !SEC_SKIP.has(k) && !PTS_KEYS.includes(k) && !PROFILE_KEYS.includes(k)).map((k) => [k, P[k]]));
@@ -3790,7 +3818,7 @@ function generate() {
   P.tools = [];
   P.lock_volume = false;
   state.fitted = false;
-  applyParams(P);
+  state.fairNext = true; applyParams(P); state.fairNext = false;   // a new board gets a faired outline
   const L = state.params.length;
   state.boardName = `${ftin(L)} ${(TAIL_LABELS[state.params.tail_type] || '').toLowerCase()} ${BOARD_TYPES.find((t) => t[0] === startPick.type)[1].toLowerCase()}`.replace(/\s+/g, ' ').trim();
   $('#preset').value = '';
