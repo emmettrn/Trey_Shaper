@@ -2135,11 +2135,7 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   // concave_width shapes how the depth carries out: 1 - eta^q, q = 2 at 0.5 (as before), toward 1 (deep only at the
   // stringer, a vee-like dish) at 0, toward 6 (deep most of the way out, easing off near the rails) at 1
   const cq = 1 + 5 * clip(sh.cw ?? p.concave_width ?? 0.5, 0, 1) ** 2.32;
-  // a concave running out a nose (or a pin / round tail) keeps its depth to the tip and goes straight out: where the
-  // board gets narrow the whole bottom lifts with it, rails too, so the concave doesn't close into a lip at the tip
-  // (over the last 8" so the rails rise smoothly with it: no kink in the rocker)
-  const dTip = Math.min(p.length - xi, TAIL_TYPES[p.tail_type].closes ? xi : Infinity);
-  const gOut = con > 0 ? smoother(clip(1 - dTip / 8, 0, 1)) : 0;
+  const gOut = 0;
   const contour = (yr) => { const eta = clip((yi + (yr * (hi - yi)) / hs) / hs, 0, 1); return con * (1 - (1 - gOut) * eta ** cq) + (dbl * eta ** 1.5 * (1 - eta) ** 2) / K2 + vee * eta; };
   // the deck: from the stringer round to the rail apex (a superellipse, as before), then the deck contours
   const dc = p.deck_contours && p.deck_contours.length ? deckContoursAt(p, xi) : null;
@@ -2431,17 +2427,16 @@ function buildMesh(p, tScale) {
     tq *= beakF(p, x[i]);
     return tq;
   });
-  // the nose tip in side view: the bottom curls up into the deck over the last inch and a quarter (a rounded tip,
-  // not a flat point); the deck stays
+  // the nose tip's flat end: its top and bottom corners rounded off (the deck comes down and the bottom comes up to
+  // meet in the middle over the last bit, about the tip's thickness), so the tip isn't a square-edged flat
   {
-    const R = 1.25, tR = interp(x[n - 1] - R, x, t), zR = interp(x[n - 1] - R, x, zb);
+    const tTip = interp(x[n - 1] - 0.15, x, t), R = clip(1.2 * tTip, 0.2, 0.6);
     for (let i = 0; i < n; i++) {
       const dn = x[n - 1] - x[i]; if (dn >= R) continue;
-      // the bottom rises on a quarter ellipse toward where the deck comes down to (half the thickness there)
-      const f = 1 - Math.sqrt(Math.max(1 - (1 - dn / R) ** 2, 0)), deck = zb[i] + t[i];
-      zb[i] = Math.min(zb[i] + 0.5 * tR * f, deck); t[i] = Math.max(deck - zb[i], 0);
+      const f = 1 - Math.sqrt(Math.max(1 - (1 - dn / R) ** 2, 0)), cut = 0.5 * t[i] * f;
+      zb[i] += cut; t[i] -= 2 * cut;
     }
-    zb[n - 1] = zb[n - 2] + 0.5 * t[n - 2]; t[n - 1] = 0;   // the tip itself: where the two meet
+    zb[n - 1] = zb[n - 2] + 0.5 * t[n - 2]; t[n - 1] = 0;   // the tip: the middle of the rounded end
   }
   const notch = notchHalfWidth(p, x, arms.swallow);
   const keep = TAIL_TYPES[p.tail_type].notch ? 0.95 + 0.046 * (1 - (p.swallow_tip ?? 1)) : 0.95;   // pointed swallow tips: the cut runs right out

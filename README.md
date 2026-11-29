@@ -395,9 +395,9 @@ kink. The measurements become readouts of the points; typing one moves the point
   changed goes away); **Remove** takes an edit out.
 - **Concave / roll width**: each concave and roll in the Bottom list has a width slider in its box: how the depth
   carries out toward the rails, from deep only near the stringer to deep most of the way out.
-- A concave running out the nose keeps its depth to the tip and goes straight out: the rails rise with it smoothly
-  over the last 8", so there is no lip and no kink in the rocker. The nose tip rounds up into the deck in side view,
-  and a pointed nose's very point is slightly rounded in plan. Every nose tip is sampled finely, so a round nose closes cleanly.
+- The nose tip's flat end has its top and bottom corners rounded off (deck and bottom meet in the middle over
+  about the tip's thickness), and a pointed nose's very point is slightly rounded in plan. The rocker runs straight
+  out to the tip (no lift for a concave running out). Every nose tip is sampled finely, so a round nose closes cleanly.
 - **Concave tools, custom center line**: the line runs smoothly through its points; each point has arms to shape the
   blend.
 - Control points show only while **Edit points** is on, so the curves are easy to read otherwise.
