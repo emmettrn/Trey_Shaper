@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=49';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=49';
-import { importS3dx, setSectionAt } from './s3dx.js?v=49';
-import { exportS3dx } from './s3dxout.js?v=49';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=49';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=50';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=50';
+import { importS3dx, setSectionAt } from './s3dx.js?v=50';
+import { exportS3dx } from './s3dxout.js?v=50';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=50';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -1607,9 +1607,12 @@ function updateMesh(data) {
   for (const [key, up] of [['deck', 1], ['bottom', -1]]) {
     if (s.x.length < 4) break;
     const n = s.x.length, pos = new Float32Array(n * 6), idx = [];
+    const x0 = s.x[0], x1 = s.x[n - 1];
     for (let i = 0; i < n; i++) {
-      const z = s[key][i] + up * 0.012;
-      pos.set(toThree(s.x[i], -0.0625, z, L), 6 * i); pos.set(toThree(s.x[i], 0.0625, z, L), 6 * i + 3);
+      // it tapers away over the last half inch at each end, so it doesn't stand out as a tab at the nose (or tail)
+      const k = Math.min(1, (s.x[i] - x0) / 0.5, (x1 - s.x[i]) / 0.5), hw = 0.0625 * Math.max(k, 0);
+      const z = s[key][i] + up * 0.012 * Math.max(k, 0);
+      pos.set(toThree(s.x[i], -hw, z, L), 6 * i); pos.set(toThree(s.x[i], hw, z, L), 6 * i + 3);
       if (i) { const a = 2 * (i - 1), b = 2 * i; up > 0 ? idx.push(a, b, a + 1, a + 1, b, b + 1) : idx.push(a, a + 1, b, a + 1, b + 1, b); }
     }
     const geo = new THREE.BufferGeometry();
