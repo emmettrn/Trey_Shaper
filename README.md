@@ -395,9 +395,11 @@ kink. The measurements become readouts of the points; typing one moves the point
   changed goes away); **Remove** takes an edit out.
 - **Concave / roll width**: each concave and roll in the Bottom list has a width slider in its box: how the depth
   carries out toward the rails, from deep only near the stringer to deep most of the way out.
-- A concave running out the nose (or a pin or round tail) goes straight out following the rocker: over the last
-  12" the stringer keeps the concave's depth (so the rocker along the stringer is untouched, no S), and the rails
-  and concave edges rise to meet it at the point. A pointed nose's very point is slightly rounded in plan.
+- A concave toward the nose (or a pin or round tail): the stringer keeps the deepest depth it has reached, so the
+  rocker along the stringer is untouched (no dip, no S). The nose blend still works: blended, the rails and concave
+  edges rise to the stringer (flatter near the nose); unblended, the concave holds until the rail band tapers down at
+  the tip. The front of a round nose closes over about its thickness, and the stringer runs straight into the point.
+  A pointed nose's very point is slightly rounded in plan.
 - **Concave tools, custom center line**: the line runs smoothly through its points; each point has arms to shape the
   blend.
 - Control points show only while **Edit points** is on, so the curves are easy to read otherwise.
