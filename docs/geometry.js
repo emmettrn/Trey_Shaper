@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=53';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=54';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -106,7 +106,7 @@ export function paramsFromDict(d = {}) {
   const base = { ...DEFAULTS };
   for (const k of Object.keys(DEFAULTS)) if (k in d) base[k] = d[k];
   base.tools = Array.isArray(d.tools) ? d.tools : [];      // concave tools (newer than the generated defaults)
-  for (const k of ['rail_tuck_nose', 'rail_tuck_tail', 'hard_edge', 'rail_reach_nose', 'rail_reach_tail', 'swallow_round', 'swallow_rail', 'deck_contours', 'curve_v', 'deck_flat', 'diamond_depth', 'deck_flat_corner', 'deck_flat_in', 'nose_beak', 'nose_beak_pos', 'outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'wings', 'wing_pos', 'wing_depth', 'wing_len', 'wing_count', 'wing_spacing', 'wing_list', 'concave_width']) if (k in d) base[k] = d[k];   // rail tucks (newer too)
+  for (const k of ['rail_tuck_nose', 'rail_tuck_tail', 'hard_edge', 'rail_reach_nose', 'rail_reach_tail', 'swallow_round', 'swallow_rail', 'deck_contours', 'curve_v', 'deck_flat', 'diamond_depth', 'deck_flat_corner', 'deck_flat_in', 'nose_beak', 'nose_beak_pos', 'outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'wings', 'wing_pos', 'wing_depth', 'wing_len', 'wing_count', 'wing_spacing', 'wing_list', 'concave_width', 'hard_edge_nose']) if (k in d) base[k] = d[k];   // rail tucks (newer too)
   const L = base.length;
   const xl = L / 2 + base.rocker_low_point, xt = L / 2 + base.thickness_point_offset;
   for (const [side, nose] of [['nose', true], ['tail', false]]) {
@@ -1279,7 +1279,8 @@ function railBlend(p, x) {
   if (b - a < 2) { const m = (a + b) / 2; return smoothstep((x - (m - 1)) / 2); }
   return smoothstep((x - a) / (b - a));                   // 0 = tail settings, 1 = nose settings
 }
-const railTuckAt = (p, x) => { const f = railBlend(p, x); return { w: p.rail_tuck_tail + (p.rail_tuck_nose - p.rail_tuck_tail) * f, hard: p.hard_edge ? 1 - f : 0 }; };
+// hard edge: tail and nose each ticked on their own; unticked, that end's tuck is soft (a smooth curve at the edge)
+const railTuckAt = (p, x) => { const f = railBlend(p, x); return { w: p.rail_tuck_tail + (p.rail_tuck_nose - p.rail_tuck_tail) * f, hard: (p.hard_edge ? 1 - f : 0) + (p.hard_edge_nose ? f : 0) }; };
 /** Designs from before rail tucks: Rail edge 0 (soft) .. 1 (hard) becomes a tuck in inches, and a hard tail ticks Hard edge. */
 /** Designs from before the flat deck corner was in inches (a fraction of the half width out from the stringer) get it in inches in from the rail. */
 export function deckFlatFromOld(p) {
@@ -1294,6 +1295,7 @@ export function railTuckFromOld(p) {
   if (!Number.isFinite(p.rail_tuck_nose)) p.rail_tuck_nose = conv(p.rail_hardness_nose ?? 0.25);
   if (!Number.isFinite(p.rail_tuck_tail)) p.rail_tuck_tail = conv(p.rail_hardness_tail ?? 0.85);
   if (typeof p.hard_edge !== 'boolean') p.hard_edge = (p.rail_hardness_tail ?? 0) >= 0.7;
+  if (typeof p.hard_edge_nose !== 'boolean') p.hard_edge_nose = false;
   if (!Number.isFinite(p.rail_reach_tail)) p.rail_reach_tail = 0.15;
   if (!Number.isFinite(p.rail_reach_nose)) p.rail_reach_nose = 0.25;
 }
@@ -1842,10 +1844,13 @@ function secEdit(c) {
     // there is what was shown until the points move
     const [U, V] = secLine(c.pts), P0 = compactEven(U, V), S = c.s || { u: P0.u.map(() => 0), v: P0.v.map(() => 0) };
     const P = { u: P0.u.map((q, i) => q + S.u[i]), v: P0.v.map((q, i) => q + S.v[i]) };
-    SEC_EDIT.set(c, { P, d: { u: P0.u.map((q, i) => q - c.r.u[i]), v: P0.v.map((q, i) => q - c.r.v[i]) } });
+    SEC_EDIT.set(c, { P, P0, d: { u: P0.u.map((q, i) => q - c.r.u[i]), v: P0.v.map((q, i) => q - c.r.v[i]) } });
   }
   return SEC_EDIT.get(c);
 }
+/** A shaped section's line, densely sampled (the same samples as a built section), cached. */
+const SEC_FINE = new WeakMap();
+function secFine(c) { if (!SEC_FINE.has(c)) SEC_FINE.set(c, secLine(c.pts)); return SEC_FINE.get(c); }
 /** Add the shaped sections to a section built from the settings. Between shaped sections their changes blend; toward
  *  the far end they ease out to nothing within two feet; toward the near tip the shaped section's own deck and rail
  *  shape carries on (as shares, so it tapers with the board instead of the settings' rail coming back), while the
@@ -1856,14 +1861,29 @@ function secAddEdits(p, xi, hi, yi, zbi, tt, Y, Z) {
   if (!E.length) return;
   const w = Math.max(hi - yi, 1e-6), T = Math.max(tt, 1e-6), L = p.length, xw = L / 2 + p.wide_point_offset;
   const C = compactArc(Y, Z, yi, w, zbi, T), N = 3 * NC;
-  let D = null;
-  const tip = (c) => { const ed = secEdit(c); D = { u: [], v: [] }; for (let i = 0; i < N; i++) { const shape = i < 2 * NC; D.u.push(shape ? ed.P.u[i] - C.u[i] : ed.d.u[i]); D.v.push(shape ? ed.P.v[i] - C.v[i] : ed.d.v[i]); } };
+  // lam: how fully the shaped sections take over here (1 at and between them, easing to 0 where their change has
+  // eased out). Where they take over, the deck and rail are what their points draw, read smoothly between the
+  // samples, and the finer detail of the settings' rail under them is let go (it would otherwise put a corner at the
+  // apex, which the samples are too far apart to cancel)
+  let D = null, lam = 1;
+  const om = [];                                        // [section, weight]: whose own fine line to read here
+  const tip = (c) => {
+    om.push([c, 1]);
+    // right at the section it is its change on the settings (as between sections, so nothing jumps there); over the
+    // next few inches toward the tip that turns into its own shape carried on as shares
+    const ed = secEdit(c), tau = smoother(clip(Math.abs(xi - c.x) / 6, 0, 1)); D = { u: [], v: [] };
+    for (let i = 0; i < N; i++) { const shape = i < 2 * NC; D.u.push(shape ? ed.d.u[i] + tau * (ed.P.u[i] - C.u[i] - ed.d.u[i]) : ed.d.u[i]); D.v.push(shape ? ed.d.v[i] + tau * (ed.P.v[i] - C.v[i] - ed.d.v[i]) : ed.d.v[i]); }
+    // the bottom keeps its own contours (a concave dropping the rails, a roll); the shaped rail bends to meet it at the
+    // rail edge, from nothing at the apex to all of it at the edge, so the two meet without a step, a fold or a crease
+    const e0 = 2 * NC, eu = D.u[e0 - 1] + C.u[e0 - 1] - (C.u[e0] + D.u[e0]), ev = D.v[e0 - 1] + C.v[e0 - 1] - (C.v[e0] + D.v[e0]);
+    for (let j = 0; j < NC; j++) { const f = smoother(j / (NC - 1)); D.u[NC + j] -= eu * f; D.v[NC + j] -= ev * f; }
+  };
   if (xi <= E[0].x && E[0].x <= xw) tip(E[0]);
   else if (xi >= E[E.length - 1].x && E[E.length - 1].x >= xw) tip(E[E.length - 1]);
   else {
     // away from its tip a shaped section's change eases out within SEC_REACH inches (not all the way down the board),
     // so one section only reshapes the board around it
-    const A = E.map((c) => ({ x: c.x, d: secEdit(c).d }));
+    const A = E.map((c) => ({ x: c.x, c, d: secEdit(c).d }));
     if (E[0].x > xw) { const x0 = Math.max(E[0].x - SEC_REACH, 0); if (xi <= x0) return; A.unshift({ x: x0, d: null }); }
     if (E[E.length - 1].x < xw) { const x1 = Math.min(E[E.length - 1].x + SEC_REACH, L); if (xi >= x1) return; A.push({ x: x1, d: null }); }
     const n = A.length, xs = A.map((a) => a.x);
@@ -1880,12 +1900,26 @@ function secAddEdits(p, xi, hi, yi, zbi, tt, Y, Z) {
     };
     D = { u: [], v: [] };
     for (let k = 0; k < N; k++) for (const f of ['u', 'v']) D[f].push(h00 * val(i, f, k) + h10 * slope(f, k, i) + h01 * val(i + 1, f, k) + h11 * slope(f, k, i + 1));
+    lam = clip(h00 * (A[i].d ? 1 : 0) + h01 * (A[i + 1].d ? 1 : 0), 0, 1);
+    for (const [j, wj] of [[i, h00], [i + 1, h01]]) if (A[j].d && wj > 1e-9) om.push([A[j].c, wj]);
   }
   PARTS.forEach(([a, b], pi) => {
     for (let k = a; k <= b; k++) {
       if (k === b && b !== K - 1) continue;
+      // read between the samples on a smooth (Catmull-Rom) curve, not straight lines: straight pieces put a tiny
+      // corner at every sample, which shows as ripples in the light on the rail and bottom
       const f = C.F[k] * (NC - 1), j = Math.min(Math.floor(f), NC - 2), r = f - j, q = pi * NC + j;
-      Y[k] += (D.u[q] * (1 - r) + D.u[q + 1] * r) * w; Z[k] += (D.v[q] * (1 - r) + D.v[q + 1] * r) * T;
+      const cr = (A) => { const a = A[pi * NC + Math.max(j - 1, 0)], b = A[q], c = A[q + 1], d = A[pi * NC + Math.min(j + 2, NC - 1)], r2 = r * r, r3 = r2 * r;
+        return 0.5 * (2 * b + (c - a) * r + (2 * a - 5 * b + 4 * c - d) * r2 + (3 * b - a - 3 * c + d) * r3); };
+      const l = pi < 2 ? lam : 0;     // the bottom keeps its own fine detail (tools, channels, hard edges)
+      const yS = (Y[k] - yi) / w, zS = (Z[k] - zbi) / T;
+      // and the shaped sections' own lines are read finely (what their few samples would miss: the turn at the apex)
+      let fu = 0, fv = 0;
+      if (pi < 2) for (const [c, wj] of om) {
+        const [U, V] = secFine(c), g = a + C.F[k] * (b - a), g0 = Math.min(Math.floor(g), b - 1), gr = g - g0, ce = secEdit(c).P0;
+        fu += wj * (U[g0] + gr * (U[g0 + 1] - U[g0]) - cr(ce.u)); fv += wj * (V[g0] + gr * (V[g0 + 1] - V[g0]) - cr(ce.v));
+      }
+      Y[k] += (cr(D.u) + fu - l * (yS - cr(C.u))) * w; Z[k] += (cr(D.v) + fv - l * (zS - cr(C.v))) * T;
     }
   });
 }
@@ -1935,9 +1969,10 @@ const bez = (a, b, t) => {
   return [s * s * s * a.x + 3 * s * s * t * P1[0] + 3 * s * t * t * P2[0] + t * t * t * b.x, s * s * s * a.y + 3 * s * s * t * P1[1] + 3 * s * t * t * P2[1] + t * t * t * b.y];
 };
 /** Points from control point i0 to i1, dense, measured in inches (sx, sy: inches per share across and up). */
+const SEC_DN = 480;
 function secDense(P, i0, i1, sx, sy) {
   const D = [], S = [0];
-  for (let i = i0; i < i1; i++) for (let k = i === i0 ? 0 : 1; k <= 64; k++) D.push(bez(P[i], P[i + 1], k / 64));
+  for (let i = i0; i < i1; i++) for (let k = i === i0 ? 0 : 1; k <= SEC_DN; k++) D.push(bez(P[i], P[i + 1], k / SEC_DN));   // dense enough that reading it never shows its facets
   for (let k = 1; k < D.length; k++) S.push(S[k - 1] + Math.hypot((D[k][0] - D[k - 1][0]) * sx, (D[k][1] - D[k - 1][1]) * sy) + 1e-9);
   return { D, S };
 }
@@ -2085,7 +2120,7 @@ function fitSectionAt(s) {
     if (tags[i] === 'bs') return [[-1, 0], [-1, 0]];
     if (tags[i] === 'apex') return [[0, -1], [0, -1]];
     const L0 = dir(k, -1), R0 = dir(k, 1), cosA = L0[0] * R0[0] + L0[1] * R0[1];
-    if (tags[i] === 'edge' && cosA < 0.9) return [L0, R0];          // a hard edge stays a corner
+    if (tags[i] === 'edge' && cosA < 0.9 && (s.shape?.hard ?? 0) > 0.5) return [L0, R0];          // a hard edge stays a corner (a soft one is a smooth point)
     const m = unit([L0[0] + R0[0], L0[1] + R0[1]]); return [m, m];
   });
   const pts = ks.map((k, i) => ({ x: all[k][0], y: all[k][1], aL: Math.atan2(tan[i][0][1], tan[i][0][0]), lL: 0, aR: Math.atan2(tan[i][1][1], tan[i][1][0]), lR: 0, c: tan[i][0] !== tan[i][1] && !['ds', 'bs', 'apex'].includes(tags[i]), ...(tags[i] ? { m: tags[i] } : {}) }));
@@ -2198,9 +2233,10 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   const kF = (0.025 + 0.04 * (1 - fl)) * (1 - 0.75 * kB);
   const flatDeck = (eta) => { const u = (eta - fc) / (1 - fc), pr = Math.max(1 - u, 0) ** (1 / rF); return -kF * Math.log(Math.exp(-pr / kF) + Math.exp(-1 / kF)); };
   for (let k = 0; k < KA; k++) {
-    const yraw = hi * TH_COS[k] ** (2 / ed), eta = clip(yraw / hs, 0, 1);
+    const eK = ed;
+    const yraw = hi * TH_COS[k] ** (2 / eK), eta = clip(yraw / hs, 0, 1);
     Y[k] = yi + (yraw * (hi - yi)) / hs;
-    const S0 = TH_SIN[k] ** (2 / ed);
+    const S0 = TH_SIN[k] ** (2 / eK);
     let H = td * (fl > 0 ? (1 - fl) * S0 + fl * Math.min(flatDeck(eta), 1) : S0) * (1 - 0.7 * dome * eta * eta);
     if (dc || dtl) H = deckShape(dc, dtl, H, td, Math.abs(Y[k]), hi);
     if (bevel) { const zf = zApex - tb + contour(yraw); Z[k] = zApex + H - (zApex + H - zf) * bevel(Y[k]); }
@@ -2233,13 +2269,16 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   const nT = 2 + clip(0.25 * (w / Math.max(tb, 1e-6) - 1), 0, 0.8);
   // where the bottom is rolled or veed out at the rail edge, a soft tuck runs into it with no bend at the join (it
   // eases in rather than finishing on a radius), so the rail and the roll read as one continuous bottom curve
-  const kR = 1;
+  // (a soft tuck is a plain quarter ellipse, apex to edge: it leaves the apex round and arrives at the edge level, so
+  // it meets the bottom without a crease; front-loading the drop, as before, made the rail a box with a lip)
+  const kR = 0;
   for (let j = 0; j < NR; j++) {
     const sp = j / (NR - 1), ph = (sp * Math.PI) / 2;
     // the boxier shape only turns the rail up sooner under the apex; at the edge (where the tuck meets the bottom) it
     // stays a plain round corner, so a big nose tuck doesn't read as a hard edge
     const yr = hi - w * ((1 - hf) * (1 - Math.cos(ph)) + hf * sp * sp);
-    const sS = Math.sin(ph) ** (2 / nT), sC = 1 - (1 - sS) ** 2;
+    const nK = nT;
+    const sS = Math.sin(ph) ** (2 / nK), sC = 1 - (1 - sS) ** 2;
     const dz = tb * ((1 - hf) * (sS + kR * (sC - sS)) + hf * sp);
     Y[KA + j] = yi + (yr * (hi - yi)) / hs;
     // the bottom contour eases in round the rail and arrives at the edge level with the bottom (sp(2 - sp) has no

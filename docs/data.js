@@ -532,11 +532,7 @@ export const PRESETS = {
         "x": 55,
         "adj": {
           "rail_tuck_in": 1.6086,
-          "rail_apex_in": -0.32948653030198005,
-          "apex_deck_angle": 10,
-          "apex_deck_arm": 0.13,
-          "apex_bottom_angle": 19.2,
-          "apex_bottom_arm": 0.3424
+          "rail_apex_in": -0.32948653030198005
         },
         "deck": [],
         "bottom": [],
@@ -1235,7 +1231,14 @@ export const GROUPS = [
       {
         "key": "hard_edge",
         "label": "Hard edge (tail)",
-        "type": "bool"
+        "type": "bool",
+        "help": "ticked: the tail's tuck finishes on a hard edge (a corner at the tuck point); unticked: a soft rail, the tuck point is a smooth curve"
+      },
+      {
+        "key": "hard_edge_nose",
+        "label": "Hard edge (nose)",
+        "type": "bool",
+        "help": "the same for the nose's tuck"
       },
       {
         "key": "rail_reach_tail",

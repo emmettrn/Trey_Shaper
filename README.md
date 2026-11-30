@@ -289,8 +289,9 @@ the tip), it is limited to the nearest value that can, and a warning chip says s
 The old Rail edge sliders (0 to 1) are now **Nose rail tuck** and **Tail rail tuck**, in inches:
 how far in from the rail apex the rail turns under to the flat bottom. 0" drops straight down
 from the apex; 1/2" is a firm rail; 3" is very soft, and the upturn never reaches further in than
-that. **Hard edge (tail)** makes the tail's tuck end in a corner instead of meeting the bottom
-smoothly. **Tail tuck reaches** and **Nose tuck reaches** set how far up the board each end's tuck
+that. **Hard edge (tail)** and **Hard edge (nose)** make that end's tuck end in a corner instead of
+meeting the bottom smoothly; unticked, the rail is soft there and the tuck (rail edge) point in the section editor is
+a smooth point like any other, never a corner. **Tail tuck reaches** and **Nose tuck reaches** set how far up the board each end's tuck
 (and the hard edge) holds before blending into the other. In the section editor, **Rail tuck**
 and **Edge** (0 soft, 1 hard) change one section, and the orange edge point drags the tuck in or
 out. Designs saved earlier are converted when they load.
@@ -412,8 +413,12 @@ stringer). Click a line to add more. A new nose or tail redraws just that end, w
 - **Concave tools, custom center line**: the line runs smoothly through its points; each point has arms to shape the
   blend.
 - Control points show only while **Edit points** is on, so the curves are easy to read otherwise.
-- A soft tuck meets the bottom (flat, concave, rolled or veed) with no crease: the contour eases in round the rail and arrives level,
-  and the tuck eases into it instead of finishing on a radius, so a concave runs into a rolled rail cleanly.
+- A soft tuck is a plain quarter ellipse from the apex to the rail edge: round at the apex, arriving level at the edge,
+  so it meets the bottom (flat, concave, rolled or veed) with no crease and the rail reads round (lower **Rail
+  fullness** for a rounder deck side). The stock longboard's hidden apex pinch (an old slice) is gone, and designs
+  with sections as control points have any such hidden pinch taken out when they load.
+- Shaped sections: their lines are read smoothly and finely (no ripples in the light, no corner at the apex), and
+  toward the tip the shaped rail bends to meet the bottom's own contours at the rail edge (no step or fold there).
 
 ## 3D view
 
