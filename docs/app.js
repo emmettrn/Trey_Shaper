@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=52';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=52';
-import { importS3dx, setSectionAt } from './s3dx.js?v=52';
-import { exportS3dx } from './s3dxout.js?v=52';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=52';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=53';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=53';
+import { importS3dx, setSectionAt } from './s3dx.js?v=53';
+import { exportS3dx } from './s3dxout.js?v=53';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=53';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -317,7 +317,7 @@ function renderBottomTable() {
       <div class="line2"><select class="type" aria-label="Contour">${BOTTOM_OPTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
         <input class="cell d1" type="text" spellcheck="false"><input class="cell d2" type="text" spellcheck="false">
         <button class="ghost until" title="Make this a stretch: the same contour from here until another spot">until…</button></div>
-      <div class="trow cw" title="how the depth carries out toward the rails: low = deep only near the stringer, high = deep most of the way out, easing off near the rails"><span>width</span><input type="range" class="cwr" min="0" max="1" step="0.01" aria-label="Concave width"><span class="cwv"></span></div>`;
+      <div class="trow cw" title="how the depth carries out toward the rails: high = deep most of the way out, middle = an even dish, low = deep only near the stringer; all the way left the concave narrows and leaves flat panels out to the rails (the rails keep their whole tuck)"><span>width</span><input type="range" class="cwr" min="-1" max="1" step="0.01" aria-label="Concave width"><span class="cwv"></span></div>`;
     const q = (s) => el.querySelector(s);
     el.querySelector('.cwr').addEventListener('input', (e) => { r.w = +e.target.value; paint(); schedule(); });
     el.querySelector('.cwr').addEventListener('change', () => saveLocal());
@@ -331,7 +331,7 @@ function renderBottomTable() {
       q('.pos').value = fracIn(showPos(r));
       q('.line3').hidden = !r.to; q('.until').hidden = !!r.to; q('.line4').hidden = !r.to;
       q('.cw').hidden = !['concave', 'roll', 'concave_double'].includes(r.type);
-      const wv = r.w !== undefined && r.w !== null && Number.isFinite(+r.w) ? +r.w : 0.5; q('.cwr').value = wv; q('.cwr').style.setProperty('--pct', `${wv * 100}%`); q('.cwv').textContent = wv < 0.34 ? 'narrow' : wv > 0.66 ? 'wide' : 'medium';
+      const wv = r.w !== undefined && r.w !== null && Number.isFinite(+r.w) ? +r.w : 0.5; q('.cwr').value = wv; q('.cwr').style.setProperty('--pct', `${((wv + 1) / 2) * 100}%`); q('.cwv').textContent = wv < -0.05 ? 'panels' : wv < 0.34 ? 'narrow' : wv > 0.66 ? 'wide' : 'medium';
       if (r.to) paintDeep(q, r, state.board?.params.bottom?.stretches?.find((S) => S.pos === r.pos && S.from === fromOf(r.from) && S.to.pos === r.to.pos), L);
       if (r.to) { q('.pos2').value = fracIn(showPos(r.to)); q('.from2').value = fromKey(r.to); }
     };
@@ -1078,8 +1078,11 @@ function refitEnd(P, end) {
   try {
     const old = P.outline_pts, L = P.length, q = { ...P, outline_pts: null, wings: false }, b = buildBoard(q), pr = b._profiles, p = b.params;
     const nose = end === 'nose', xa = nose ? L - 12 : 0, xb = nose ? L : 12, X = [], H = [];
-    for (let i = 0; i < pr.x.length; i++) if (pr.x[i] >= xa - 1e-9 && pr.x[i] <= xb + 1e-9) { X.push(pr.x[i]); H.push(pr.h[i]); }
-    const fit = fitPts(X, H, L, { corners: !nose && p.tail_type === 'diamond' ? [p.diamond_depth] : [], tol: 0.06, max: 4 });
+    const pointed = nose && NOSE_TYPES[p.nose_type] < 1.9;      // leave out the small round on a pointed nose's very point
+    for (let i = 0; i < pr.x.length; i++) if (pr.x[i] >= xa - 1e-9 && pr.x[i] <= xb + 1e-9 && !(pointed && pr.x[i] > L - 1 && i < pr.x.length - 1)) { X.push(pr.x[i]); H.push(pr.h[i]); }
+    // just the tip and the 12" point (a diamond tail's corner too): more can be added by clicking the line
+    const cn = !nose && p.tail_type === 'diamond' ? [p.diamond_depth] : [];
+    const fit = fitPts(X, H, L, { corners: cn, tol: Infinity, max: 2 + cn.length });
     // a point right at 12" (split in, so the outline doesn't change) to join the new end onto
     const x12 = nose ? L - 12 : 12;
     let k12 = old.find((o) => Math.abs(o.x - x12) < 0.05);
@@ -1198,6 +1201,12 @@ function applyParams(p, keepSel = null) {
   for (const [k, fe] of Object.entries(state.fieldEls)) fe.set(state.params[k]);
   for (const [k, ce] of Object.entries(state.cellEls)) ce.set(state.params[k]);
   if (!hist.restoring) autoPts(P);
+  // a pointed nose saved while its point was drawn as a knob (round 30 to 39): a point within an inch of the tip with
+  // the outline arriving almost square on. That end is drawn again (the 12" point and everything past it stay)
+  if (!hist.restoring && P.outline_pts && NOSE_TYPES[P.nose_type] < 1.9) {
+    const o = P.outline_pts, L = P.length, tip = o[o.length - 1];
+    if (o.some((q) => !q.m && q !== tip && q.x > L - 1.2) && Math.abs(tip.aL) > 1.25) refitEnd(P, 'nose');
+  }
   if (!hist.restoring && P.section_pts && P.sec_v !== 6) migrateSecs(P);
   state.secSigV = undefined; state.secSel = null;
   if (P.section_pts) P.section_pts = P.section_pts.filter((c) => !(c.n && !c.e));   // a section opened and never shaped                       // control points unless they were switched off
@@ -2090,7 +2099,7 @@ function fitPtsNow(P, b, which) {
   const pr = which.includes('plan') && !P.outline_pts && P.wings ? buildBoard({ ...P, wings: false })._profiles : b._profiles;
   if (which.includes('plan') && !P.outline_pts) {
     // fitted, then faired: the bend changes evenly along the board and the outline only ever curves one way
-    P.outline_pts = fitOutlinePts(pr.x, pr.h, p.length, { corners: p.tail_type === 'diamond' ? [p.diamond_depth] : [], tol: 0.1, max: 6 });
+    P.outline_pts = fitOutlinePts(pr.x, pr.h, p.length, { corners: p.tail_type === 'diamond' ? [p.diamond_depth] : [], pointed: NOSE_TYPES[p.nose_type] < 1.9 });
     if (state.fairNext) P.outline_pts = fairOutline(P.outline_pts);   // a new board: faired (even bend, curving one way)
     P.anchors.outline = []; P.handles.outline = {};
     for (const r of P.marks || []) if (r.width !== undefined) r.width = null;
@@ -2252,28 +2261,35 @@ function drawPlanPts(v, ctx, data) {
   const P = state.params, { x, h } = data.curves.outline, hAt = (q) => lerpAt(x, h, q);
   const wl = (P.wing_list = Array.isArray(P.wing_list) ? P.wing_list : []);
   const own = (i) => (wl[i] = wl[i] || {});
+  const redo = () => syncPtsButtons();
+  const done = () => { saveLocal(); schedule(); };
   for (const w of wingList(data.params)) {
     const P0 = [w.xi, hAt(w.xi)], P3 = [w.xo, hAt(w.xo)], B = wingCut(w, P0, P3);
+    // each corner works like any other control point: click to pick it (its arm lights up), drag it, drag its arm
+    // (a very short arm is drawn a little way out so it can be caught), double-click to put the wing back to the sliders
+    const idO = `wing${w.i}o`, idI = `wing${w.i}i`, reset = () => { wl[w.i] = {}; if (state.pt === idO || state.pt === idI) state.pt = null; redo(); done(); };
+    const corners = [
+      [idO, P3, (wx) => { const o = own(w.i), base = data.params.wing_pos + w.i * data.params.wing_spacing; o.dp = clip(wx, 2, data.params.length / 2) - base; }],
+      [idI, P0, (wx, wy) => { const o = own(w.i), base = ptsY(P.outline_pts, clip(wx, 0, w.xo)); o.len = clip(w.xo - wx, 0.125, w.xo - 0.5); o.d = clip(base - Math.abs(wy), 0.0625, 2); }],
+    ];
     for (const sg of [1, -1]) {
       const g = sg < 0;
-      v.point(ctx, { x: w.xo, y: sg * P3[1], kind: 'station', color: COLORS.warm, ghost: g,
-        drag: g ? null : (wx) => { const o = own(w.i), base = data.params.wing_pos + w.i * data.params.wing_spacing; o.dp = snap(clip(wx, 2, data.params.length / 2) - base, 0.125); saveLocal(); schedule(); } });
-      v.point(ctx, { x: w.xi, y: sg * P0[1], kind: 'station', color: COLORS.warm, ghost: g,
-        drag: g ? null : (wx, wy) => {
-          const o = own(w.i), base = ptsY(P.outline_pts, w.xi);
-          o.len = clip(snap(w.xo - wx, 0.0625), 0.125, w.xo - 0.5);
-          o.d = clip(snap(base - Math.abs(wy), 0.0625), 0.0625, 2);
-          saveLocal(); schedule();
+      for (const [id, c] of corners.map(([id2, c2]) => [id2, c2])) v.point(ctx, { x: c[0], y: sg * c[1], kind: g ? 'anchor' : 'station', color: g ? COLORS.foam : COLORS.warm, ghost: g, ...(g ? {} : {
+        on: state.pt === id, select: () => { state.pt = id; redo(); },
+        drag: (wx, wy) => { corners.find((q) => q[0] === id)[2](wx, wy); state.pt = id; done(); }, remove: reset }) });
+    }
+    // arms: the inner corner's toward the cut, the outer corner's back down it; they never point back past their corner
+    for (const [k, id, corner, endP, dir] of [['i', idI, P0, B[1], 1], ['o', idO, P3, B[2], -1]]) {
+      const c0 = corner, px = Math.hypot((endP[0] - c0[0]) * v.s, (endP[1] - c0[1]) * v.s * (v.vex || 1)), m = px < 14 && px > 1e-9 ? 14 / px : 1;
+      const ex = px > 1e-9 ? c0[0] + (endP[0] - c0[0]) * m : c0[0] + (dir * 14) / v.s, ey = px > 1e-9 ? c0[1] + (endP[1] - c0[1]) * m : c0[1];
+      v.point(ctx, { x: ex, y: ey, kind: 'arm', color: state.pt === id ? COLORS.accent : 'rgba(223,231,236,.55)', ax: c0[0], ay: c0[1],
+        select: () => { state.pt = id; redo(); },
+        drag: (wx, wy) => {
+          const o = own(w.i), gap = Math.abs(P3[0] - P0[0]);
+          const dx = Math.max(dir * (wx - c0[0]), 0), dy = Math.abs(wy) - c0[1], ang = Math.atan2(dy, dx), cs = Math.cos(ang);
+          o['a' + k] = dir > 0 ? ang : Math.PI - ang; o['l' + k] = Math.min(Math.hypot(dx, dy), cs > 1e-6 ? (0.95 * gap) / cs : Infinity);
+          state.pt = id; done();
         } });
-      if (g) continue;
-      // arms: the inner corner's toward the cut, the outer corner's back down it
-      for (const [k, corner, endP] of [['i', P0, B[1]], ['o', P3, B[2]]]) {
-        v.point(ctx, { x: endP[0], y: endP[1], kind: 'arm', color: 'rgba(223,231,236,.55)', ax: corner[0], ay: corner[1],
-          drag: (wx, wy) => {
-            const o = own(w.i), dx = wx - corner[0], dy = Math.abs(wy) - corner[1];
-            o['a' + k] = Math.atan2(dy, dx); o['l' + k] = Math.hypot(dx, dy); saveLocal(); schedule();
-          } });
-      }
     }
   }
 }
