@@ -374,9 +374,10 @@ can be measured from the nose, from the tail, or ahead of / behind center.
 ## Control points (Shape3D style)
 
 New boards, loaded designs, photo traces and Shape3D imports open as control points: the outline (Plan) and the
-rocker and deck (Profile) and the sections are each a few points with arms, cubic Beziers in between, like Shape3D. The fit uses as
-few points as it can (about 6 to 10 per curve, within about 1/20"), since every extra point is another place for a
-kink. The measurements become readouts of the points; typing one moves the points to give it.
+rocker and deck (Profile) and the sections are each a few points with arms, cubic Beziers in between, like Shape3D. They
+start with as few as make sense: the outline, rocker and deck have five (tail, 12" from the tail, the wide / low /
+thickest point, 12" from the nose, nose tip), a section has four (deck stringer, rail apex, rail edge, bottom
+stringer). Click a line to add more. A new nose or tail redraws just that end, with only its tip and 12" point. The measurements become readouts of the points; typing one moves the points to give it.
 
 - The wide point (outline) and low point (rocker) are their own points with level arms. No other point or arm end can
   go wider (lower), so the widest spot stays where it is while you drag the rest.
@@ -396,12 +397,18 @@ kink. The measurements become readouts of the points; typing one moves the point
   reach past the next point or out past the outline, so the rail can't wrinkle or fold. **Done** closes a section
   (one opened and not changed goes away); **Remove** takes an edit out.
 - **Concave / roll width**: each concave and roll in the Bottom list has a width slider in its box: how the depth
-  carries out toward the rails, from deep only near the stringer to deep most of the way out.
-- A concave toward the nose (or a pin or round tail): the stringer keeps the deepest depth it has reached, so the
-  rocker along the stringer is untouched (no dip, no S). The nose blend still works: blended, the rails and concave
-  edges rise to the stringer (flatter near the nose); unblended, the concave holds until the rail band tapers down at
-  the tip. The front of a round nose closes over about its thickness, and the stringer runs straight into the point.
-  A pointed nose's very point is slightly rounded in plan.
+  carries out toward the rails, from deep only near the stringer to deep most of the way out. Past "narrow" (the left
+  part of the slider, "panels") the concave narrows to the middle and leaves flat panels out to the rails, so the rail
+  keeps its whole tuck.
+- A concave keeps the stringer on the rocker everywhere: the concave is made by the rails and the concave's edges
+  dropping below it, so the rocker you set stays the bottom along the stringer and the thickness you typed stays. The
+  nose blend still works: blended, the rails come back up to the stringer (flatter near the nose); unblended, the
+  concave holds until the rail band tapers down at the tip, where the rails wrap up to meet the stringer. The front of
+  a round nose closes over about its thickness, and the stringer runs straight into the point.
+- A pointed nose's very point has a small round (about 1/4") that eases smoothly into the outline, no knob. Designs
+  saved with the old knobbed point have that end redrawn when they load.
+- **Wings**: each wing's two corners work like other control points: click to pick one (its arm lights up), drag it or
+  its arm, double-click to put that wing back to the sliders.
 - **Concave tools, custom center line**: the line runs smoothly through its points; each point has arms to shape the
   blend.
 - Control points show only while **Edit points** is on, so the curves are easy to read otherwise.

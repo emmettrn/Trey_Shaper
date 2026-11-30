@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=52';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=53';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -481,7 +481,7 @@ function cleanBottom(p) {
     const depth = Number.isFinite(r.depth) ? clip(r.depth, 0, 0.75) : 0, depth2 = Number.isFinite(r.depth2) ? clip(r.depth2, 0, 0.75) : 0;
     const [c, d, v] = BOTTOM_TYPES[type](depth, depth2);
     const x = clip(posToX({ pos: r.pos, from }, L), 0, L);
-    const base = { pos: r.pos, from, type, depth, depth2, w: Number.isFinite(+r.w) && r.w !== null ? clip(+r.w, 0, 1) : clip(p.concave_width ?? 0.5, 0, 1), src: rows.length + stretches.length };
+    const base = { pos: r.pos, from, type, depth, depth2, w: Number.isFinite(+r.w) && r.w !== null ? clip(+r.w, -1, 1) : clip(p.concave_width ?? 0.5, -1, 1), src: rows.length + stretches.length };
     const x2 = r.to && Number.isFinite(r.to.pos) ? clip(posToX({ pos: r.to.pos, from: fromOf(r.to.from) }, L), 0, L) : null;
     if (x2 === null || Math.abs(x2 - x) < 0.5) { rows.push({ ...base, x, c, d, v }); continue; }
     // a stretch ("single concave from 3 off the nose until 1 behind center"): full depth at its deepest
@@ -552,13 +552,13 @@ const smax = (a, b, k = 0.01) => (a + b + Math.sqrt((a - b) * (a - b) + k * k)) 
 const stronger = (a, b) => (a >= 0 && b >= 0 ? smax(a, b) : a <= 0 && b <= 0 ? -smax(-a, -b) : a + b);
 function bottomAt(p, x) {
   const b = p._bottom, S = p.bottom.stretches || [];
-  if (!b && !S.length) return [concaveAt(p, x), 0, veeAt(p, x), clip(p.concave_width ?? 0.5, 0, 1)];   // the simple Concave / Vee sliders
+  if (!b && !S.length) return [concaveAt(p, x), 0, veeAt(p, x), clip(p.concave_width ?? 0.5, -1, 1)];   // the simple Concave / Vee sliders
   let out = [0, 0, 0];
   // the concave's width: each contour's own, weighted by how much concave (or roll) it gives here
   let ws = 0, wn = 0;
-  if (b) { const xq = clip(x, b.xs[0], b.xs[b.xs.length - 1]); out = [hermiteAt(b.xs, b.C, b.mC, xq), hermiteAt(b.xs, b.D, b.mD, xq), hermiteAt(b.xs, b.V, b.mV, xq)]; const a = Math.abs(out[0]) + 1e-6; ws += a * clip(hermiteAt(b.xs, b.W, b.mW, xq), 0, 1); wn += a; }
+  if (b) { const xq = clip(x, b.xs[0], b.xs[b.xs.length - 1]); out = [hermiteAt(b.xs, b.C, b.mC, xq), hermiteAt(b.xs, b.D, b.mD, xq), hermiteAt(b.xs, b.V, b.mV, xq)]; const a = Math.abs(out[0]) + 1e-6; ws += a * clip(hermiteAt(b.xs, b.W, b.mW, xq), -1, 1); wn += a; }
   for (const st of S) { const [c, d, v] = st.at(x); out = [stronger(out[0], c), stronger(out[1], d), stronger(out[2], v)]; const a = Math.abs(c) + 1e-9; ws += a * st.w; wn += a; }
-  out.push(wn > 0 ? ws / wn : clip(p.concave_width ?? 0.5, 0, 1));
+  out.push(wn > 0 ? ws / wn : clip(p.concave_width ?? 0.5, -1, 1));
   return out;
 }
 
@@ -826,17 +826,24 @@ function tagPts(pts, tags) {
   return pts;
 }
 /** The outline's control points: knots at 12", the wide point (level) and 12" from the nose, and a diamond's corners. */
-export function fitOutlinePts(x, h, L, { corners = [], tol = 0.05, max = 10 } = {}) {
+export function fitOutlinePts(x0, h0, L, { corners = [], tol = 0.05, max = 10, pointed = false } = {}) {
+  // a pointed nose: its last inch (the small round the board puts on its very point) is left out, so the point's
+  // direction is the nose's own and not that little round
+  const keep = Array.from(x0, (v, i) => i).filter((i) => !pointed || !(x0[i] > L - 1 && i < x0.length - 1));
+  const x = keep.map((i) => x0[i]), h = keep.map((i) => h0[i]);
   let iw = 0; for (let i = 1; i < h.length; i++) if (h[i] > h[iw]) iw = i;
-  return tagPts(fitPts(x, h, L, { level: x[iw], corners, tol, max }), [['w', x[iw]], ['t12', 12], ['n12', L - 12]]);
+  // a few points to start: the tips, 12" in from each end and the wide point (a diamond tail adds its corner); more
+  // can be added by clicking the line
+  return tagPts(fitPts(x, h, L, { at: [12, L - 12], level: x[iw], corners, tol: Infinity, max: 5 + corners.length }), [['w', x[iw]], ['t12', 12], ['n12', L - 12]]);
 }
 /** The rocker's and deck's control points, from the bottom (zb) and the thickness (t, before any scaling). */
 export function fitProfilePts(x, zb, t, L, { tol = 0.05, max = 5 } = {}) {
   let il = 0, it = 0; for (let i = 1; i < zb.length; i++) { if (zb[i] < zb[il]) il = i; if (t[i] > t[it]) it = i; }
   const deck = Float64Array.from(zb, (v, i) => v + t[i]);
   return {
-    rocker: tagPts(fitPts(x, zb, L, { level: x[il], tol, max }), [['w', x[il]], ['t12', 12], ['n12', L - 12]]),
-    deck: tagPts(fitPts(x, deck, L, { at: [x[it]], tol, max }), [['thick', x[it]], ['t12', 12], ['n12', L - 12]]),
+    // the tips, 12" in from each end, and the low point (rocker) or the thickest point (deck)
+    rocker: tagPts(fitPts(x, zb, L, { at: [12, L - 12], level: x[il], tol: Infinity, max: 5 }), [['w', x[il]], ['t12', 12], ['n12', L - 12]]),
+    deck: tagPts(fitPts(x, deck, L, { at: [12, L - 12, x[it]], tol: Infinity, max: 5 }), [['thick', x[it]], ['t12', 12], ['n12', L - 12]]),
   };
 }
 
@@ -2135,22 +2142,24 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   // contours: a single concave is one dish across the bottom (deepest at the stringer, the same curve all
   // the way out, so it reads as one concave); a vee keeps the stringer on the rocker and lifts the rails.
   // Always across the whole board from the stringer: a swallow's halves are cut out of the same bottom
-  // concave_width shapes how the depth carries out: 1 - eta^q, q = 2 at 0.5 (as before), toward 1 (deep only at the
-  // stringer, a vee-like dish) at 0, toward 6 (deep most of the way out, easing off near the rails) at 1
-  const cq = 1 + 5 * clip(sh.cw ?? p.concave_width ?? 0.5, 0, 1) ** 2.32;
-  // a concave toward the nose (or a pin / round tail): the stringer keeps the deepest depth it has reached on the way
-  // there, so the rocker along the stringer is untouched (no dip, no S). Where the concave blends out (its nose
-  // blend), the rails and concave edges rise to the stringer instead (flatter); unblended, the concave holds until the
-  // rail band tapers down at the tip, where the rails wrap up to meet the stringer.
-  const xw = p.length / 2 + p.wide_point_offset, closes = TAIL_TYPES[p.tail_type].closes;
-  let conH = con;
-  if (con >= 0 && (xi > xw || closes)) {
-    const dir = xi > xw ? -1 : 1, stop = xw, step = 1.5;
-    for (let q = xi + dir * step, k = 0; k < 40 && (dir < 0 ? q > stop : q < stop); q += dir * step, k++) conH = Math.max(conH, bottomAt(p, q)[0]);
-  }
-  conH = Math.min(conH, Math.max(con, 0.5 * ti * tipK));            // never past half the thickness (right at the tip)
-  const gOut = conH > 0 ? smoother(clip((2.5 - hi) / 1.5, 0, 1)) : 0;
-  const contour = (yr) => { const eta = clip((yi + (yr * (hi - yi)) / hs) / hs, 0, 1); return (conH > con ? conH - con * (1 - gOut) * eta ** cq : con * (1 - (1 - gOut) * eta ** cq)) + (dbl * eta ** 1.5 * (1 - eta) ** 2) / K2 + vee * eta; };
+  // concave_width shapes how the depth carries out across the bottom, g(eta) from 0 at the stringer to 1 at the rail:
+  // eta^q, q = 2 at 0.5, toward 1 (a vee-like dish) at 0, toward 6 (deep most of the way out) at 1. Below 0 the concave
+  // narrows: it rises over the inner share f of the half width (f = 1 at 0, a quarter at -1), rounded at the stringer
+  // and level where it meets flat panels running out to the rails (so the rail keeps its whole tuck)
+  const cwv = clip(sh.cw ?? p.concave_width ?? 0.5, -1, 1), cq = 1 + 5 * Math.max(cwv, 0) ** 2.32;
+  const fW = 1 + 0.75 * Math.min(cwv, 0), lW = smoother(clip(-cwv / 0.4, 0, 1));
+  const sMin1 = (u) => { const k = 0.15; return u < 1 - k ? u : u > 1 + k ? 1 : u - (u - 1 + k) ** 2 / (4 * k); };
+  const gW = (eta) => {
+    if (cwv >= 0) return eta ** cq;
+    const u = eta / fW, S = u < 1 ? u * u * (3 - 2 * u) : 1;
+    return (1 - lW) * sMin1(u) + lW * S;
+  };
+  // a concave keeps the stringer on the rocker: the concave is made by the rails and the concave's edges dropping
+  // below it (away from the deck), so the rocker you set stays the bottom along the stringer. Where the concave blends
+  // out the rails come back up to the stringer (flatter); near a closing tip, where the board is only rail, they wrap
+  // up to meet it. A roll keeps the rails and drops the stringer, as before.
+  const gOut = con > 0 ? smoother(clip((2.5 - hi) / 1.5, 0, 1)) : 0;
+  const contour = (yr) => { const eta = clip((yi + (yr * (hi - yi)) / hs) / hs, 0, 1), g = gW(eta); return (con > 0 ? -con * (1 - gOut) * g : con * (1 - g)) + (dbl * eta ** 1.5 * (1 - eta) ** 2) / K2 + vee * eta; };
   // the deck: from the stringer round to the rail apex (a superellipse, as before), then the deck contours
   const dc = p.deck_contours && p.deck_contours.length ? deckContoursAt(p, xi) : null;
   const dtl = p.tools && p.tools.length ? deckToolsAt(p, xi) : null;
@@ -2420,10 +2429,10 @@ function buildMesh(p, tScale) {
   const arms = { outline: [], rocker: [], thickness: [], swallow: [] };
   const dh = curveDelta(p, 'outline', x, arms.outline, (q) => halfWidth(p, q)), dz = curveDelta(p, 'rocker', x, arms.rocker, (q) => rocker(p, q)), dt = curveDelta(p, 'thickness', x, arms.thickness, (q) => foil(p, q));
   const h = applyWings(p, x, Float64Array.from(h0, (v, i) => Math.max(v + dh[i], 0.15 * v)));
-  {   // the nose's very point is slightly rounded in plan (no sharp corner): within 3/4" of the tip it is at least a
-      // quarter ellipse through the width there
-    const rT = 0.75, xe = x[x.length - 1], hr = interp(xe - rT, x, h);
-    if (NOSE_TYPES[p.nose_type] < 1.9) for (let i = 0; i < x.length; i++) { const d = xe - x[i]; if (d < rT && d > 0) h[i] = Math.max(h[i], hr * Math.sqrt(Math.max(1 - (1 - d / rT) ** 2, 0))); }   // pointed noses (a round nose is round already)
+  {   // the nose's very point is slightly rounded in plan (no sharp corner): right at the tip the outline runs into a
+      // round of radius r, and that eases back into the drawn outline within 4r, smoothly (no shoulder or knob)
+    const r = 0.25, D = 4 * r, xe = x[x.length - 1];
+    if (NOSE_TYPES[p.nose_type] < 1.9) for (let i = 0; i < x.length; i++) { const d = xe - x[i]; if (d < D && d > 0) h[i] = Math.sqrt(h[i] * h[i] + 2 * r * d * (1 - d / D) ** 3); }   // pointed noses (a round nose is round already)
   }
   const zb = Float64Array.from(zb0, (v, i) => v + dz[i]);
   const traw = Float64Array.from(foil0, (v, i) => Math.max(v + dt[i], 0.15 * v));
