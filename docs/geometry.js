@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=54';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=55';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -827,9 +827,9 @@ function tagPts(pts, tags) {
 }
 /** The outline's control points: knots at 12", the wide point (level) and 12" from the nose, and a diamond's corners. */
 export function fitOutlinePts(x0, h0, L, { corners = [], tol = 0.05, max = 10, pointed = false } = {}) {
-  // a pointed nose: its last inch (the small round the board puts on its very point) is left out, so the point's
+  // a pointed nose: its last 0.3" (the small round the board puts on its very point) is left out, so the point's
   // direction is the nose's own and not that little round
-  const keep = Array.from(x0, (v, i) => i).filter((i) => !pointed || !(x0[i] > L - 1 && i < x0.length - 1));
+  const keep = Array.from(x0, (v, i) => i).filter((i) => !pointed || !(x0[i] > L - 0.3 && i < x0.length - 1));
   const x = keep.map((i) => x0[i]), h = keep.map((i) => h0[i]);
   let iw = 0; for (let i = 1; i < h.length; i++) if (h[i] > h[iw]) iw = i;
   // a few points to start: the tips, 12" in from each end and the wide point (a diamond tail adds its corner); more
@@ -1856,8 +1856,29 @@ function secFine(c) { if (!SEC_FINE.has(c)) SEC_FINE.set(c, secLine(c.pts)); ret
  *  shape carries on (as shares, so it tapers with the board instead of the settings' rail coming back), while the
  *  bottom keeps the change (tools and channels stay). */
 const SEC_REACH = 24;
+/** Shaped sections closer together than SEC_GAP inches act as one, at their average place with their average shape:
+ *  two shaped sections half an inch apart would otherwise make the board jump from one to the other in that half inch
+ *  (a crease across the rail and the tuck line). Worked out once per board. */
+const SEC_GAP = 4;
+function secGroups(p) {
+  if (p._secG && p._secGSrc === p.section_pts) return p._secG;
+  const E = (p.section_pts || []).filter((c) => c.r && c.e).sort((a, b) => a.x - b.x), out = [];
+  for (const c of E) { const g = out[out.length - 1]; if (g && c.x - g.m[g.m.length - 1].x < SEC_GAP) g.m.push(c); else out.push({ m: [c] }); }
+  const G = out.map((g) => {
+    if (g.m.length === 1) return g.m[0];
+    const n = g.m.length, avg = (f) => { const a = g.m.map(f), o = { u: a[0].u.map((_, i) => a.reduce((t, q) => t + q.u[i], 0) / n), v: a[0].v.map((_, i) => a.reduce((t, q) => t + q.v[i], 0) / n) }; return o; };
+    const q = { x: g.m.reduce((t, c) => t + c.x, 0) / n, e: true, r: g.m[0].r, grp: g.m };
+    SEC_EDIT.set(q, { P: avg((c) => secEdit(c).P), P0: avg((c) => secEdit(c).P0), d: avg((c) => secEdit(c).d) });
+    const F = g.m.map(secFine), U = new Float64Array(K), V = new Float64Array(K);
+    for (let k = 0; k < K; k++) { U[k] = F.reduce((t, f) => t + f[0][k], 0) / n; V[k] = F.reduce((t, f) => t + f[1][k], 0) / n; }
+    SEC_FINE.set(q, [U, V]);
+    return q;
+  });
+  p._secG = G; p._secGSrc = p.section_pts;
+  return G;
+}
 function secAddEdits(p, xi, hi, yi, zbi, tt, Y, Z) {
-  const E = (p.section_pts || []).filter((c) => c.r && c.e).sort((a, b) => a.x - b.x);
+  const E = secGroups(p);
   if (!E.length) return;
   const w = Math.max(hi - yi, 1e-6), T = Math.max(tt, 1e-6), L = p.length, xw = L / 2 + p.wide_point_offset;
   const C = compactArc(Y, Z, yi, w, zbi, T), N = 3 * NC;
@@ -2470,7 +2491,7 @@ function buildMesh(p, tScale) {
   const h = applyWings(p, x, Float64Array.from(h0, (v, i) => Math.max(v + dh[i], 0.15 * v)));
   {   // the nose's very point is slightly rounded in plan (no sharp corner): right at the tip the outline runs into a
       // round of radius r, and that eases back into the drawn outline within 4r, smoothly (no shoulder or knob)
-    const r = 0.25, D = 4 * r, xe = x[x.length - 1];
+    const r = 0.06, D = 4 * r, xe = x[x.length - 1];   // just takes the sharp off the point (a bigger round made a nub)
     if (NOSE_TYPES[p.nose_type] < 1.9) for (let i = 0; i < x.length; i++) { const d = xe - x[i]; if (d < D && d > 0) h[i] = Math.sqrt(h[i] * h[i] + 2 * r * d * (1 - d / D) ** 3); }   // pointed noses (a round nose is round already)
   }
   const zb = Float64Array.from(zb0, (v, i) => v + dz[i]);

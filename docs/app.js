@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=54';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=54';
-import { importS3dx, setSectionAt } from './s3dx.js?v=54';
-import { exportS3dx } from './s3dxout.js?v=54';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=54';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=55';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=55';
+import { importS3dx, setSectionAt } from './s3dx.js?v=55';
+import { exportS3dx } from './s3dxout.js?v=55';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=55';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -1079,7 +1079,7 @@ function refitEnd(P, end) {
     const old = P.outline_pts, L = P.length, q = { ...P, outline_pts: null, wings: false }, b = buildBoard(q), pr = b._profiles, p = b.params;
     const nose = end === 'nose', xa = nose ? L - 12 : 0, xb = nose ? L : 12, X = [], H = [];
     const pointed = nose && NOSE_TYPES[p.nose_type] < 1.9;      // leave out the small round on a pointed nose's very point
-    for (let i = 0; i < pr.x.length; i++) if (pr.x[i] >= xa - 1e-9 && pr.x[i] <= xb + 1e-9 && !(pointed && pr.x[i] > L - 1 && i < pr.x.length - 1)) { X.push(pr.x[i]); H.push(pr.h[i]); }
+    for (let i = 0; i < pr.x.length; i++) if (pr.x[i] >= xa - 1e-9 && pr.x[i] <= xb + 1e-9 && !(pointed && pr.x[i] > L - 0.3 && i < pr.x.length - 1)) { X.push(pr.x[i]); H.push(pr.h[i]); }
     // just the tip and the 12" point (a diamond tail's corner too): more can be added by clicking the line
     const cn = !nose && p.tail_type === 'diamond' ? [p.diamond_depth] : [];
     const fit = fitPts(X, H, L, { corners: cn, tol: Infinity, max: 2 + cn.length });
@@ -1206,7 +1206,9 @@ function applyParams(p, keepSel = null) {
   // could round off: it is taken out (the sections take the change like any other rail setting)
   if (!hist.restoring && Array.isArray(P.section_pts)) {
     let had = false;
-    for (const sl of P.slices || []) for (const k of ['apex_deck_angle', 'apex_deck_arm', 'apex_bottom_angle', 'apex_bottom_arm']) if (sl.adj && k in sl.adj) { delete sl.adj[k]; had = true; }
+    // (and with them every other change an old slice made: its tuck, apex height and so on held invisibly along the
+    // board, bending the tuck line and the apex where nothing on screen said so; the settings and sections now say it all)
+    if ((P.slices || []).some((sl) => sl.adj && Object.keys(sl.adj).length)) { had = true; P.slices = []; }
     // the shaped sections remembered that pinch as the little bit their points couldn't follow: let it go too
     if (had) for (const c of P.section_pts) delete c.s;
   }
@@ -2999,7 +3001,8 @@ function secBarClick(b) {
     const x = scrubX(state.board);
     // an edited section close by, or one of the board's own sections right here; otherwise a new one (the blend, so
     // nothing changes until it is shaped)
-    let c = sp.find((q) => Math.abs(q.x - x) < 0.4);
+    // a shaped section within 4" opens that one (two shaped sections closer than that act as one anyway)
+    let c = sp.find((q) => Math.abs(q.x - x) < 0.4) || sp.filter((q) => q.e && Math.abs(q.x - x) < 4).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
     if (!c) {
       // its points: the section as it is here now (other shaped sections' changes carried along included); what it
       // is measured against: the section the settings alone make here, so nothing moves until it is shaped
