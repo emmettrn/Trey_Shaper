@@ -391,8 +391,10 @@ kink. The measurements become readouts of the points; typing one moves the point
   click the line to add more). Once changed it is an edited section, highlighted orange, and the board there is
   exactly what its points draw. Toward the nearer tip its deck and rail shape carries on (as shares of the width and
   thickness, so it tapers out with the board instead of the settings' rail coming back); toward the far end its
-  change eases out to the far tip; between edited sections they blend. **Done** closes a section (one opened and not
-  changed goes away); **Remove** takes an edit out.
+  change eases out within 24", so one section only reshapes the board around it; between edited sections they blend.
+  While shaping, the rail edge (tuck) stays below the apex, and arms shrink with the line between points and never
+  reach past the next point or out past the outline, so the rail can't wrinkle or fold. **Done** closes a section
+  (one opened and not changed goes away); **Remove** takes an edit out.
 - **Concave / roll width**: each concave and roll in the Bottom list has a width slider in its box: how the depth
   carries out toward the rails, from deep only near the stringer to deep most of the way out.
 - A concave toward the nose (or a pin or round tail): the stringer keeps the deepest depth it has reached, so the

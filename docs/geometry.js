@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=51';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=52';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -1840,9 +1840,10 @@ function secEdit(c) {
   return SEC_EDIT.get(c);
 }
 /** Add the shaped sections to a section built from the settings. Between shaped sections their changes blend; toward
- *  the far end they ease out to nothing at the far tip; toward the near tip the shaped section's own deck and rail
+ *  the far end they ease out to nothing within two feet; toward the near tip the shaped section's own deck and rail
  *  shape carries on (as shares, so it tapers with the board instead of the settings' rail coming back), while the
  *  bottom keeps the change (tools and channels stay). */
+const SEC_REACH = 24;
 function secAddEdits(p, xi, hi, yi, zbi, tt, Y, Z) {
   const E = (p.section_pts || []).filter((c) => c.r && c.e).sort((a, b) => a.x - b.x);
   if (!E.length) return;
@@ -1853,9 +1854,11 @@ function secAddEdits(p, xi, hi, yi, zbi, tt, Y, Z) {
   if (xi <= E[0].x && E[0].x <= xw) tip(E[0]);
   else if (xi >= E[E.length - 1].x && E[E.length - 1].x >= xw) tip(E[E.length - 1]);
   else {
+    // away from its tip a shaped section's change eases out within SEC_REACH inches (not all the way down the board),
+    // so one section only reshapes the board around it
     const A = E.map((c) => ({ x: c.x, d: secEdit(c).d }));
-    if (E[0].x > xw) A.unshift({ x: 0, d: null });
-    if (E[E.length - 1].x < xw) A.push({ x: L, d: null });
+    if (E[0].x > xw) { const x0 = Math.max(E[0].x - SEC_REACH, 0); if (xi <= x0) return; A.unshift({ x: x0, d: null }); }
+    if (E[E.length - 1].x < xw) { const x1 = Math.min(E[E.length - 1].x + SEC_REACH, L); if (xi >= x1) return; A.push({ x: x1, d: null }); }
     const n = A.length, xs = A.map((a) => a.x);
     let i = 0; while (i < n - 2 && xs[i + 1] < xi) i++;
     const val = (j, f, k) => (A[j].d ? A[j].d[f][k] : 0);

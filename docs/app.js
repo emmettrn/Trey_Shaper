@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=51';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=51';
-import { importS3dx, setSectionAt } from './s3dx.js?v=51';
-import { exportS3dx } from './s3dxout.js?v=51';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=51';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=52';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=52';
+import { importS3dx, setSectionAt } from './s3dx.js?v=52';
+import { exportS3dx } from './s3dxout.js?v=52';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=52';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -2319,6 +2319,17 @@ function drawSecPts(v, ctx, data, s) {
   const tf = (u, q) => [yi + u * w, q * t], inv = (X, Z) => [(Math.abs(X) - yi) / w, Z / t];
   const redo = () => syncPtsButtons();
   const fixedDir = (o) => (o.m === 'ds' ? 0 : o.m === 'bs' ? Math.PI : o.m === 'apex' ? -Math.PI / 2 : null);
+  // an arm never reaches past the next point along the line, nor out past the outline: longer arms make the line loop
+  // back on itself (the wrinkles at the tuck and apex)
+  const chord = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const armCap = (o, side) => {
+    const i = pts.indexOf(o), nb = pts[i + side]; if (!nb) return Infinity;
+    const a = side < 0 ? o.aL : o.aR, dx = side * Math.cos(a);
+    let cap = 0.9 * chord(o, nb);
+    if (dx > 1e-6) cap = Math.min(cap, Math.max((1 - o.x) / dx, 0));      // stays inside the outline
+    return cap;
+  };
+  const capArms = (o) => { o.lL = Math.min(o.lL, armCap(o, -1)); o.lR = Math.min(o.lR, armCap(o, 1)); };
   pts.forEach((o, i) => {
     for (const side of [-1, 1]) {
       if ((side < 0 && i === 0) || (side > 0 && i === n - 1)) continue;
@@ -2333,6 +2344,7 @@ function drawSecPts(v, ctx, data, s) {
           const len = f !== null ? Math.max(dx * Math.cos(ang) + dy * Math.sin(ang), 0) : Math.hypot(dx, dy);
           if (side < 0) { o.aL = ang; o.lL = len; } else { o.aR = ang; o.lR = len; }
           if (!o.c) { o.aL = o.aR = ang; }
+          capArms(o);
           mark();
         } });
     }
@@ -2342,9 +2354,21 @@ function drawSecPts(v, ctx, data, s) {
     v.point(ctx, { x: X, y: Z, kind: tagged ? 'station' : 'anchor', color: o.m === 'apex' ? COLORS.accent : o.m === 'edge' ? COLORS.warm : o.m ? COLORS.sand : o.c ? COLORS.warm : COLORS.foam,
       locked: o.m === 'ds', on: state.pt === o, select: () => { state.pt = o; redo(); },
       drag: o.m === 'ds' ? null : (wx, wz) => {
-        const [u, q] = inv(wx, wz);
-        if (o.m !== 'bs' && o.m !== 'apex') o.x = clip(u, 0, 1);   // the apex stays on the outline, the stringer on the stringer
-        o.y = clip(q, -0.4, o.m === 'bs' ? 0.6 : o.m === 'apex' ? 0.98 : 1.4);
+        const [u, q] = inv(wx, wz), pv = pts[i - 1], nx = pts[i + 1];
+        const c0 = [pv ? chord(o, pv) : 0, nx ? chord(o, nx) : 0];
+        if (o.m !== 'bs' && o.m !== 'apex') o.x = clip(u, 0, o.m === 'edge' ? 0.995 : 1);   // the apex stays on the outline, the stringer on the stringer
+        let lo = -0.4, hi = o.m === 'bs' ? 0.6 : o.m === 'apex' ? 0.98 : 1.4;
+        // the tuck (edge) stays below the apex and the apex above it, so the rail can't fold over itself
+        const ap = pts.find((q2) => q2.m === 'apex'), ed = pts.find((q2) => q2.m === 'edge');
+        if (o.m === 'edge' && ap) hi = Math.min(hi, ap.y - 0.01);
+        if (o.m === 'apex' && ed) lo = Math.max(lo, ed.y + 0.01);
+        o.y = clip(q, lo, Math.max(hi, lo));
+        // the arms on either side stretch and shrink with the distance to the next points, so moving a point never
+        // leaves an arm longer than its stretch of line
+        const c1 = [pv ? chord(o, pv) : 0, nx ? chord(o, nx) : 0], k = (j) => (c0[j] > 1e-6 ? c1[j] / c0[j] : 1);
+        if (pv) { o.lL *= k(0); pv.lR *= k(0); capArms(pv); }
+        if (nx) { o.lR *= k(1); nx.lL *= k(1); capArms(nx); }
+        capArms(o);
         mark();
       },
       remove: tagged ? null : () => { pts.splice(i, 1); mark(); if (state.pt === o) state.pt = null; redo(); } });
