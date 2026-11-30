@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=53';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=53';
-import { importS3dx, setSectionAt } from './s3dx.js?v=53';
-import { exportS3dx } from './s3dxout.js?v=53';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=53';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=54';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=54';
+import { importS3dx, setSectionAt } from './s3dx.js?v=54';
+import { exportS3dx } from './s3dxout.js?v=54';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=54';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -1201,6 +1201,15 @@ function applyParams(p, keepSel = null) {
   for (const [k, fe] of Object.entries(state.fieldEls)) fe.set(state.params[k]);
   for (const [k, ce] of Object.entries(state.cellEls)) ce.set(state.params[k]);
   if (!hist.restoring) autoPts(P);
+  // older cross-section slices could pinch the rail apex (its arms angled in). With sections as control points those
+  // slices can't be seen or edited any more, so a pinch left in one held the rail to a point with a lip that no edit
+  // could round off: it is taken out (the sections take the change like any other rail setting)
+  if (!hist.restoring && Array.isArray(P.section_pts)) {
+    let had = false;
+    for (const sl of P.slices || []) for (const k of ['apex_deck_angle', 'apex_deck_arm', 'apex_bottom_angle', 'apex_bottom_arm']) if (sl.adj && k in sl.adj) { delete sl.adj[k]; had = true; }
+    // the shaped sections remembered that pinch as the little bit their points couldn't follow: let it go too
+    if (had) for (const c of P.section_pts) delete c.s;
+  }
   // a pointed nose saved while its point was drawn as a knob (round 30 to 39): a point within an inch of the tip with
   // the outline arriving almost square on. That end is drawn again (the 12" point and everything past it stay)
   if (!hist.restoring && P.outline_pts && NOSE_TYPES[P.nose_type] < 1.9) {
@@ -2335,6 +2344,11 @@ function drawSecPts(v, ctx, data, s) {
   const tf = (u, q) => [yi + u * w, q * t], inv = (X, Z) => [(Math.abs(X) - yi) / w, Z / t];
   const redo = () => syncPtsButtons();
   const fixedDir = (o) => (o.m === 'ds' ? 0 : o.m === 'bs' ? Math.PI : o.m === 'apex' ? -Math.PI / 2 : null);
+  // a soft rail here (Hard edge unticked for this end): the tuck point is a smooth point like any other, never a corner
+  if ((s.shape?.hard ?? 0) <= 0.5) for (const o of pts) if (o.m === 'edge' && o.c) {
+    const a = Math.atan2(Math.sin(o.aL) + Math.sin(o.aR), Math.cos(o.aL) + Math.cos(o.aR));
+    o.aL = unwrapNear(a, o.aL); o.aR = o.aL; o.c = false; cur.e = true;
+  }
   // an arm never reaches past the next point along the line, nor out past the outline: longer arms make the line loop
   // back on itself (the wrinkles at the tuck and apex)
   const chord = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
