@@ -526,29 +526,7 @@ export const PRESETS = {
       "thickness": {},
       "swallow": {}
     },
-    "slices": [
-      {
-        "id": 1,
-        "x": 55,
-        "adj": {
-          "rail_tuck_in": 1.6086,
-          "rail_apex_in": -0.32948653030198005
-        },
-        "deck": [],
-        "bottom": [],
-        "v": 2
-      },
-      {
-        "id": 2,
-        "x": 89.75,
-        "adj": {
-          "rail_apex_in": -0.42129087049887404
-        },
-        "deck": [],
-        "bottom": [],
-        "v": 2
-      }
-    ],
+    "slices": [],
     "bottom": [
       {
         "pos": 0,
@@ -1221,6 +1199,12 @@ export const GROUPS = [
         "help": "how far in from the rail apex the rail turns under to the flat bottom: 0 = straight down from the apex, 3\" = very soft"
       },
       {
+        "key": "hard_edge_nose",
+        "label": "Hard edge (nose)",
+        "type": "bool",
+        "help": "ticked: the nose's tuck finishes on a hard edge (a corner at the tuck point); unticked: a soft rail, the tuck point is a smooth curve"
+      },
+      {
         "key": "rail_tuck_tail",
         "label": "Tail rail tuck",
         "min": 0,
@@ -1233,12 +1217,6 @@ export const GROUPS = [
         "label": "Hard edge (tail)",
         "type": "bool",
         "help": "ticked: the tail's tuck finishes on a hard edge (a corner at the tuck point); unticked: a soft rail, the tuck point is a smooth curve"
-      },
-      {
-        "key": "hard_edge_nose",
-        "label": "Hard edge (nose)",
-        "type": "bool",
-        "help": "the same for the nose's tuck"
       },
       {
         "key": "rail_reach_tail",

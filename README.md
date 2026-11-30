@@ -406,7 +406,7 @@ stringer). Click a line to add more. A new nose or tail redraws just that end, w
   nose blend still works: blended, the rails come back up to the stringer (flatter near the nose); unblended, the
   concave holds until the rail band tapers down at the tip, where the rails wrap up to meet the stringer. The front of
   a round nose closes over about its thickness, and the stringer runs straight into the point.
-- A pointed nose's very point has a small round (about 1/4") that eases smoothly into the outline, no knob. Designs
+- A pointed nose's very point has a tiny round (about 1/16") that eases smoothly into the outline, no knob or nub. Designs
   saved with the old knobbed point have that end redrawn when they load.
 - **Wings**: each wing's two corners work like other control points: click to pick one (its arm lights up), drag it or
   its arm, double-click to put that wing back to the sliders.
@@ -415,8 +415,11 @@ stringer). Click a line to add more. A new nose or tail redraws just that end, w
 - Control points show only while **Edit points** is on, so the curves are easy to read otherwise.
 - A soft tuck is a plain quarter ellipse from the apex to the rail edge: round at the apex, arriving level at the edge,
   so it meets the bottom (flat, concave, rolled or veed) with no crease and the rail reads round (lower **Rail
-  fullness** for a rounder deck side). The stock longboard's hidden apex pinch (an old slice) is gone, and designs
-  with sections as control points have any such hidden pinch taken out when they load.
+  fullness** for a rounder deck side). Old cross-section slices (from before sections were control points) are
+  gone from the stock longboard, and designs with sections as control points drop them when they load: they held
+  invisible changes to the tuck and apex along the board, which bent the tuck line.
+- Shaped sections closer than 4" act as one (their average), and **Edit here** within 4" of a shaped section opens
+  that one, so two sections half an inch apart can't put a crease across the rail and tuck line.
 - Shaped sections: their lines are read smoothly and finely (no ripples in the light, no corner at the apex), and
   toward the tip the shaped rail bends to meet the bottom's own contours at the rail edge (no step or fold there).
 
