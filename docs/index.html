@@ -14,7 +14,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 40 16%22%3E%3Cpath d=%22M2 8C8 1 30 1 38 8 30 15 8 15 2 8Z%22 fill=%22%233cc8b4%22/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=56" />
+  <link rel="stylesheet" href="style.css?v=57" />
   <script type="importmap">
     {
       "imports": {
@@ -43,6 +43,7 @@
         <select id="preset"></select>
       </label>
       <button id="btn-feedback" class="ghost accent">Feedback</button>
+      <button id="btn-new" class="ghost" title="Start a new board: type in its measurements and pick the board type, nose and tail">New board</button>
       <button id="btn-save" class="ghost" title="Save this board in Trey Shaper (or download it as a file)">Save</button>
       <button id="btn-load" class="ghost" title="Open one of your saved boards, a sample board, or a file">Load</button>
       <input id="file-load" type="file" accept=".json,application/json,.s3dx" hidden />
@@ -90,7 +91,8 @@
       </div>
 
       <div class="foldbar" id="foldbar" hidden><button id="t-unfold" title="Show the 3D view again">▾ 3D view</button><span>hidden: the graphs share the screen</span></div>
-      <div class="panels">
+      <div class="panels" data-tab="plan">
+        <div class="mtabs" id="mtabs" role="tablist"><button data-tab="plan" class="on">Plan</button><button data-tab="profile">Profile</button><button data-tab="sections">Sections</button></div>
         <figure class="panel" data-panel="plan">
           <figcaption><b>Plan</b><span>outline</span>
             <span class="tools"><button data-act="trace" title="Make the outline from a photo of a board">Trace photo</button><button data-act="photo" hidden title="Show or hide the traced photo behind the outline">Photo</button><button data-act="edit" title="Switch between looking (zoom and pan only) and editing (drag points, click a line to add one)">Edit points</button><button data-act="corner" hidden title="Let this point's two arms turn on their own (a corner), or line them up again (smooth)">Make corner</button><button data-act="clear" hidden title="Reset the outline: remove its anchor points and the angles and arms set on its measured points">Clear points</button><button data-act="in" title="Zoom in (or scroll)">+</button><button data-act="fit" title="Fit to panel">Fit</button><button data-act="max" title="Expand">⤢</button></span>
@@ -180,6 +182,6 @@
     <button id="install-x" aria-label="Dismiss">Got it</button>
   </div>
 
-  <script type="module" src="app.js?v=56"></script>
+  <script type="module" src="app.js?v=57"></script>
 </body>
 </html>
