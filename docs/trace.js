@@ -51,16 +51,54 @@ export function traceHalf(img, f, side = 1) {
   const thr = Math.max(16, 0.45 * contrast);
   const run = Math.max(3, Math.round(0.5 * ppi));
 
+  // the floor where it is: its colour from the outer strip of the frame, every inch along the board (a floor that
+  // changes along the length, tiles, a rug, light falling off). A pixel that is the floor, or the floor in shadow
+  // (the same colour, darker), is floor; anything else is board: so graphics on the board, a dark rail band or a
+  // painted rail count as board, and the board's own shadow on the floor does not.
+  const nb = Math.ceil(L + 2 * f.pad) + 1, bgAt = [];
+  for (let j = 0; j < nb; j++) {
+    const xc = j - f.pad, Rb = [], Gb = [], Bb = [];
+    for (let x = xc - 2; x <= xc + 2; x += 0.5) for (let y = ymax - 1.5; y <= ymax - 0.2; y += 0.5) {
+      const c = at(f.u(x), f.v(side * y)); if (c) { Rb.push(c[0]); Gb.push(c[1]); Bb.push(c[2]); }
+    }
+    bgAt.push(Rb.length ? [median(Rb), median(Gb), median(Bb)] : null);
+  }
+  const floorDist = (c, b) => {                       // how far c is from floor colour b, letting the floor go into shadow
+    const bb = b[0] * b[0] + b[1] * b[1] + b[2] * b[2] || 1, k = Math.min(Math.max((c[0] * b[0] + c[1] * b[1] + c[2] * b[2]) / bb, 0.4), 1.06);   // a shadow darkens the floor, but not to black
+    return Math.hypot(c[0] - k * b[0], c[1] - k * b[1], c[2] - k * b[2]);
+  };
+  // how much the floor itself varies (its own speckle and texture): a pixel must stand out from it by more than that
+  const fv = [];
+  for (let x = -f.pad; x <= L + f.pad; x += 1) for (let y = ymax - 1.5; y <= ymax - 0.2; y += 0.5) {
+    const c = at(f.u(x), f.v(side * y)), b = bgAt[Math.round(x + f.pad)]; if (c && b) fv.push(floorDist(c, b));
+  }
+  fv.sort((a, b) => a - b);
+  const thrF = Math.max(22, 2.2 * (fv[Math.floor(0.9 * fv.length)] || 0));
+  const isBoard = (c, b) => !!c && (dist(c, board) <= thr || (b ? floorDist(c, b) > thrF : false));
+
   const n = Math.floor(L * ppi) + 1, xs = new Float64Array(n), hw = new Float64Array(n);
   const rMin = Math.round(0.4 * ppi), rMax = Math.round((ymax - 0.25) * ppi);
   for (let i = 0; i < n; i++) {
-    const x = i / ppi, u = f.u(x);
+    const x = i / ppi, u = f.u(x), b = bgAt[Math.round(x + f.pad)];
     xs[i] = x;
     let inside = 0, edge = 0;
     for (let r = rMax; r >= rMin; r--) {                 // from the outside in
-      const c = at(u, f.v(0) - side * r);
-      if (c && dist(c, board) <= thr) { if (++inside >= run) { edge = r + run - 1; break; } }
+      if (isBoard(at(u, f.v(0) - side * r), b)) { if (++inside >= run) { edge = r + run - 1; break; } }
       else inside = 0;
+    }
+    // a board's edge is sharp, a shadow or the rail turning away from the light is gradual: near the edge found,
+    // move to the sharpest change in colour if there is a clear one (half an inch in, an inch out)
+    if (edge > rMin + run) {
+      let best = -1, bg = 0; const gs = [];
+      for (let r = Math.max(edge - Math.round(0.5 * ppi), rMin + 1); r <= Math.min(edge + Math.round(1.0 * ppi), rMax - 1); r++) {
+        const a = at(u, f.v(0) - side * (r + 1)), c = at(u, f.v(0) - side * (r - 1));
+        if (!a || !c) continue;
+        const g = dist(a, c); gs.push(g);
+        // only a step from floor (outside) to something that isn't floor (inside): not a line within a graphic
+        if (g > bg && b && floorDist(a, b) <= thrF && floorDist(c, b) > 0.6 * thrF) { bg = g; best = r; }
+      }
+      gs.sort((p, q) => p - q);
+      if (best > 0 && bg > Math.max(thrF, 2.5 * (gs[gs.length >> 1] || 0))) edge = best - 1;
     }
     hw[i] = edge > rMin + run ? (edge + 1) / ppi : 0;      // to the outer side of the last board pixel
   }

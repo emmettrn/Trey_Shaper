@@ -239,7 +239,7 @@ input[type=range]:disabled { opacity: .35; }
 }
 
 @media (max-width: 820px) {
-  html, body { height: auto; overflow: visible; overflow-x: hidden; }
+  html, body { height: auto; overflow: visible; overflow-x: clip; }   /* clip, not hidden: hidden would make the body its own scroller and the view could not stay put */
   .panel canvas { touch-action: pan-x pan-y; }
   .stage[data-focus]:not([data-focus=""]) .panel canvas { touch-action: none; }
   .sidebar { padding-left: 0; }
@@ -249,7 +249,12 @@ input[type=range]:disabled { opacity: .35; }
   .preset > span { display: none; }
   .preset select { max-width: 52vw; }
   .layout { display: flex; flex-direction: column; height: auto; }
-  .stage { order: -1; height: 80vh; grid-template-rows: 1fr 200px; }
+  /* the view stays put at the top while the settings scroll underneath it, so a change shows as it is made */
+  .stage { order: -1; position: sticky; top: 0; z-index: 20; height: 56svh; grid-template-rows: 1fr 160px; background: var(--bg);
+    border-bottom: 1px solid var(--line); box-shadow: 0 6px 14px rgba(0,0,0,.35); }
+  /* expanded: the one view takes the whole screen (the Plan and Profile graphs, and the 3D board, stand on their nose) */
+  .stage[data-focus]:not([data-focus=""]) { position: fixed; inset: 0; height: 100svh; z-index: 60; padding-top: var(--safe-t); }
+  .stage[data-focus]:not([data-focus=""]) .panels { overflow: hidden; grid-auto-columns: 100%; }
   .sidebar { border-right: 0; overflow: visible; }
   .panels { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 82%; overflow-x: auto; scroll-snap-type: x mandatory; }
   .panel { scroll-snap-align: start; }

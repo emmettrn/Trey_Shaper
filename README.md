@@ -341,6 +341,10 @@ fitted: width, wide point, the widths 12" from each end, tail block, nose and ta
 outline anchor points for everything in between. The straightened photo stays behind the Plan
 graph (**Photo** turns it on and off) until the page is reloaded. The photo never leaves the
 device. Only the outline comes from a photo; rocker, foil and rails still come from your numbers.
+The edge is found against the floor where it is (a floor that changes along the board is fine), with the floor in
+shadow still counted as floor (so the board's shadow isn't traced), and anything that isn't floor counted as board (so
+graphics, a painted rail or the rail darkening as it turns away aren't stopping points); then it settles on the
+sharp step from floor to board nearby.
 
 ## Positions
 
@@ -396,7 +400,9 @@ stringer). Click a line to add more. A new nose or tail redraws just that end, w
   change eases out within 24", so one section only reshapes the board around it; between edited sections they blend.
   While shaping, the rail edge (tuck) stays below the apex, and arms shrink with the line between points and never
   reach past the next point or out past the outline, so the rail can't wrinkle or fold. **Done** closes a section
-  (one opened and not changed goes away); **Remove** takes an edit out.
+  (one opened and not changed goes away); **Restore** undoes what was changed in that section. Edited sections show
+  as orange lines on the Plan and Profile graphs: click the diamond on one to open that section (then **Restore**
+  if you want it back to the board's own shape).
 - **Concave / roll width**: each concave and roll in the Bottom list has a width slider in its box: how the depth
   carries out toward the rails, from deep only near the stringer to deep most of the way out. Past "narrow" (the left
   part of the slider, "panels") the concave narrows to the middle and leaves flat panels out to the rails, so the rail
@@ -446,6 +452,9 @@ with **Bottom up**. The view buttons set it upright again.
 - **Resizing.** Drag the dividers between the sidebar and the views, between the 3D view and the
   graphs, and between the graphs. Double-click a divider to put it back. The layout is
   remembered. On phones the views stack, so there are no dividers.
+- **Phones.** The 3D view and the graphs stay at the top of the screen while the settings scroll under them, so a
+  change shows as it is made. Expanding a view (⤢) fills the screen; held upright, the 3D board and the Plan and
+  Profile graphs stand on their nose so they are as big as they can be.
 
 ## Layout
 
