@@ -76,7 +76,7 @@ export function traceHalf(img, f, side = 1) {
   const thrF = Math.max(22, 2.2 * (fv[Math.floor(0.9 * fv.length)] || 0));
   const isBoard = (c, b) => !!c && (dist(c, board) <= thr || (b ? floorDist(c, b) > thrF : false));
 
-  const n = Math.floor(L * ppi) + 1, xs = new Float64Array(n), hw = new Float64Array(n);
+  const n = Math.floor(L * ppi) + 1, xs = new Float64Array(n), hw = new Float64Array(n), sharp = new Uint8Array(n);
   const rMin = Math.round(0.4 * ppi), rMax = Math.round((ymax - 0.25) * ppi);
   for (let i = 0; i < n; i++) {
     const x = i / ppi, u = f.u(x), b = bgAt[Math.round(x + f.pad)];
@@ -90,15 +90,16 @@ export function traceHalf(img, f, side = 1) {
     // move to the sharpest change in colour if there is a clear one (half an inch in, an inch out)
     if (edge > rMin + run) {
       let best = -1, bg = 0; const gs = [];
-      for (let r = Math.max(edge - Math.round(0.5 * ppi), rMin + 1); r <= Math.min(edge + Math.round(1.0 * ppi), rMax - 1); r++) {
+      for (let r = Math.max(edge - Math.round(1.0 * ppi), rMin + 1); r <= Math.min(edge + Math.round(1.0 * ppi), rMax - 1); r++) {
         const a = at(u, f.v(0) - side * (r + 1)), c = at(u, f.v(0) - side * (r - 1));
         if (!a || !c) continue;
         const g = dist(a, c); gs.push(g);
         // only a step from floor (outside) to something that isn't floor (inside): not a line within a graphic
-        if (g > bg && b && floorDist(a, b) <= thrF && floorDist(c, b) > 0.6 * thrF) { bg = g; best = r; }
+        // (or, where the floor is lit unevenly, a step to something clearly nearer the board's colour)
+        if (g > bg && ((b && floorDist(a, b) <= thrF && floorDist(c, b) > 0.6 * thrF) || dist(c, board) + 0.5 * g < dist(a, board))) { bg = g; best = r; }
       }
       gs.sort((p, q) => p - q);
-      if (best > 0 && bg > Math.max(thrF, 2.5 * (gs[gs.length >> 1] || 0))) edge = best - 1;
+      if (best > 0 && bg > Math.max(thrF, 2.5 * (gs[gs.length >> 1] || 0))) { edge = best - 1; sharp[i] = 1; }
     }
     hw[i] = edge > rMin + run ? (edge + 1) / ppi : 0;      // to the outer side of the last board pixel
   }
@@ -108,6 +109,71 @@ export function traceHalf(img, f, side = 1) {
     const w = [];
     for (let j = Math.max(0, i - k); j <= Math.min(n - 1, i + k); j++) w.push(hw[j]);
     med[i] = median(w);
+  }
+  let quality = 0;
+  // an outline is smooth and can only widen or narrow so fast: follow it out from the middle of the board to each
+  // end, and a stretch that jumps away from it (offcuts or a stand next to the tail, a towel) is not the board. That
+  // stretch is put back on the line, carried on from the good stretch next to it.
+  {
+    const clip1 = (v, m) => Math.max(-m, Math.min(m, v));
+    const slopeMax = (x) => 0.8 + 4 * Math.max(0, 1 - Math.min(x, L - x) / 6);       // how far the outline can turn away, per inch
+    // followed out from a start point to both ends; tried from a few start points along the middle and the one that
+    // keeps the most of the line wins (a start on something else, another board behind this one, keeps little)
+    const track = (i0) => {
+      const good = new Uint8Array(n); good[i0] = 1;
+      for (const dirn of [1, -1]) {
+        let last = i0, sl = 0, low = med[i0];         // sl: how the width was changing, per column, over the last inch
+        const hist = [i0];                            // low: the narrowest yet, toward an end past the wide point
+        for (let i = i0 + dirn; i >= 0 && i < n; i += dirn) {
+          const dx = Math.abs(i - last) / ppi, lim = 0.12 + slopeMax(xs[i]) * dx;
+          const wide = Math.abs(xs[i] - L / 2) < 0.2 * L;          // through the middle it may still be widening
+          if (Math.abs(med[i] - (med[last] + sl * (i - last))) <= lim && (wide || med[i] <= low + 0.2)) {
+            good[i] = 1; last = i; hist.push(i); if (!wide) low = Math.min(low, med[i]); else low = med[i];
+            const back = hist[Math.max(0, hist.length - 1 - Math.round(ppi))];
+            if (back !== i) sl = clip1((med[i] - med[back]) / (i - back), slopeMax(xs[i]) / ppi);
+          }
+        }
+      }
+      return good;
+    };
+    let good = null, nGood = -1;
+    for (const fr of [0.3, 0.38, 0.46, 0.54, 0.62, 0.7]) {
+      const i0 = Math.round(fr * (n - 1)); if (!(med[i0] > 0)) continue;
+      const g = track(i0), c = g.reduce((a, b) => a + b, 0);
+      if (c > nGood) { nGood = c; good = g; }
+    }
+    if (!good) good = new Uint8Array(n).fill(1);
+    // where what is behind the board is board-coloured (white foam, a white wall) and no clear edge was seen, the line
+    // there is a guess: leave it to the curve carried on from the good stretch (a short gap stays as it is)
+    const vague = (i) => { const b = bgAt[Math.round(xs[i] + f.pad)]; return !sharp[i] && b && dist(b, board) < 0.5 * contrast; };
+    for (let i = 0; i < n; i++) if (good[i] && vague(i)) {
+      let j = i; while (j < n && vague(j)) j++;
+      if (j - i > 2 * ppi) for (let q = i; q < j; q++) good[q] = 0;
+      i = j;
+    }
+    let bad = 0; for (let i = 0; i < n; i++) bad += !good[i];
+    quality = (1 - bad / n) * (0.5 + 0.5 * sharp.reduce((a, b) => a + b, 0) / n);   // how much of the line was seen clearly
+    if (bad && bad < 0.7 * n) {
+      for (let i = 0; i < n; i++) {
+        if (good[i]) continue;
+        let a = -1, c = -1;
+        for (let q = i - 1; q >= 0; q--) if (good[q]) { a = q; break; }
+        for (let q = i + 1; q < n; q++) if (good[q]) { c = q; break; }
+        if (a >= 0 && c >= 0) med[i] = med[a] + ((med[c] - med[a]) * (i - a)) / (c - a);
+        else {                                         // at an end: carry on the curve of the next 8 good inches (a parabola)
+          const ref = a >= 0 ? a : c, dirn = a >= 0 ? -1 : 1, pts = [];
+          for (let q = ref; q >= 0 && q < n && pts.length < 8 * ppi; q += dirn) if (good[q]) pts.push(q);
+          let S0 = 0, S1 = 0, S2 = 0, S3 = 0, S4 = 0, T0 = 0, T1 = 0, T2 = 0;
+          for (const q of pts) { const t = (q - ref) / ppi, y = med[q]; S0++; S1 += t; S2 += t * t; S3 += t ** 3; S4 += t ** 4; T0 += y; T1 += t * y; T2 += t * t * y; }
+          const det = (m) => m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
+          const M = [S0, S1, S2, S1, S2, S3, S2, S3, S4], D = det(M), t = (i - ref) / ppi;
+          if (pts.length > 4 && Math.abs(D) > 1e-9) {
+            const c0 = det([T0, S1, S2, T1, S2, S3, T2, S3, S4]) / D, c1 = det([S0, T0, S2, S1, T1, S3, S2, T2, S4]) / D, c2 = det([S0, S1, T0, S1, S2, T1, S2, S3, T2]) / D;
+            med[i] = Math.max(0, Math.min(c0 + c1 * t + Math.min(c2, 0) * t * t, med[ref] + 0.2));   // bending in, never out
+          } else med[i] = med[ref];
+        }
+      }
+    }
   }
   // a swallow's cut: from the stringer outward, where the board starts. Through the cut the
   // middle of the board is floor; the cut ends (its depth) where the middle is board again.
@@ -135,7 +201,7 @@ export function traceHalf(img, f, side = 1) {
     const depth = slope < -1e-3 ? -icpt / slope : seen;
     notch = { depth: Math.min(Math.max(depth, seen), 3 * seen + 2), half: Math.max(icpt, 0.5), cut: Array.from(cut) };
   }
-  return { xs: Array.from(xs), hw: Array.from(med), contrast, board, notch };
+  return { xs: Array.from(xs), hw: Array.from(med), contrast, board, notch, quality };
 }
 
 /** Shape-preserving cubic through points [[x, y], ...] (sorted by x): never overshoots them. */

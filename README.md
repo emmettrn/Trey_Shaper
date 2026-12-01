@@ -344,7 +344,10 @@ device. Only the outline comes from a photo; rocker, foil and rails still come f
 The edge is found against the floor where it is (a floor that changes along the board is fine), with the floor in
 shadow still counted as floor (so the board's shadow isn't traced), and anything that isn't floor counted as board (so
 graphics, a painted rail or the rail darkening as it turns away aren't stopping points); then it settles on the
-sharp step from floor to board nearby.
+sharp step from floor to board nearby. The line is then followed out from the middle of the board: an outline only
+narrows past its wide point and can only turn so fast, so a stretch that jumps onto something next to the board (foam
+offcuts, a stand under the tail, another board) is replaced by the curve carried on from the good stretch. It starts
+on the side it saw more clearly. While fixing it, the tail end and the nose tip slide freely along the stringer.
 
 ## Positions
 
@@ -412,6 +415,10 @@ stringer). Click a line to add more. A new nose or tail redraws just that end, w
   nose blend still works: blended, the rails come back up to the stringer (flatter near the nose); unblended, the
   concave holds until the rail band tapers down at the tip, where the rails wrap up to meet the stringer. The front of
   a round nose closes over about its thickness, and the stringer runs straight into the point.
+- A roll is the same the other way up: the stringer stays on the rocker and the rails lift, so going from a roll into a
+  concave the rocker never moves (no flat spot) and the tuck lines run on without a kink. Shaped sections saved
+  before this are measured again against the settings as they now draw, so the board at each one is what its points
+  draw.
 - A pointed nose's very point has a tiny round (about 1/16") that eases smoothly into the outline, no knob or nub. Designs
   saved with the old knobbed point have that end redrawn when they load.
 - **Wings**: each wing's two corners work like other control points: click to pick one (its arm lights up), drag it or
@@ -453,7 +460,8 @@ with **Bottom up**. The view buttons set it upright again.
   graphs, and between the graphs. Double-click a divider to put it back. The layout is
   remembered. On phones the views stack, so there are no dividers.
 - **Phones.** The 3D view and the graphs stay at the top of the screen while the settings scroll under them, so a
-  change shows as it is made. Expanding a view (⤢) fills the screen; held upright, the 3D board and the Plan and
+  change shows as it is made. Plan, Profile and Sections are three tabs; the 3D view's buttons sit along its top on
+  two small lines. Pinch a graph to zoom it (out to half its fitted size too). Expanding a view (⤢) fills the screen; held upright, the 3D board and the Plan and
   Profile graphs stand on their nose so they are as big as they can be.
 
 ## Layout

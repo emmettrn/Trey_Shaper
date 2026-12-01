@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=56';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=56';
-import { importS3dx, setSectionAt } from './s3dx.js?v=56';
-import { exportS3dx } from './s3dxout.js?v=56';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=56';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=57';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=57';
+import { importS3dx, setSectionAt } from './s3dx.js?v=57';
+import { exportS3dx } from './s3dxout.js?v=57';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=57';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -1218,7 +1218,8 @@ function applyParams(p, keepSel = null) {
     const o = P.outline_pts, L = P.length, tip = o[o.length - 1];
     if (o.some((q) => !q.m && q !== tip && q.x > L - 1.2) && Math.abs(tip.aL) > 1.25) refitEnd(P, 'nose');
   }
-  if (!hist.restoring && P.section_pts && P.sec_v !== 6) migrateSecs(P);
+  if (!hist.restoring && P.section_pts && P.sec_v !== 6 && P.sec_v !== 7) migrateSecs(P);
+  if (!hist.restoring && P.section_pts && P.sec_v === 6) rebaseSecs(P);
   state.secSigV = undefined; state.secSel = null;
   if (P.section_pts) P.section_pts = P.section_pts.filter((c) => !(c.n && !c.e));   // a section opened and never shaped                       // control points unless they were switched off
   renderBottomTable();
@@ -1343,6 +1344,13 @@ const UP = new THREE.Vector3(0, 1, 0), UP_LONG = new THREE.Vector3(1, 0, 0);
 /** A phone held upright: an expanded view stands the board on its nose (long way up the screen), so it is bigger. */
 const phoneTall = () => matchMedia('(max-width: 820px) and (orientation: portrait)').matches;
 const upNow = () => (phoneTall() && state.focus === 'view' && state.view !== 'tail' ? UP_LONG : UP);
+/** Turning the board with a finger goes round the camera's up: standing on its nose, a swipe across spins it about
+ *  its stringer (turning it over), a swipe up and down tips it toward you, as it would in your hands. */
+function syncOrbitUp() {
+  if (!controls._quat) return;
+  controls._quat.setFromUnitVectors(camera.up, UP);
+  controls._quatInverse.copy(controls._quat).invert();
+}
 
 // Studio lighting: soft key + fill, glossy glassed board.
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -1663,7 +1671,7 @@ function setView(name, animate = true) {
   const to = new THREE.Vector3(...views[name]).add(target);
   state.view = name;
   document.querySelectorAll('#views button[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === name));
-  if (!animate) { camera.position.copy(to); camera.up.copy(upNow()); controls.target.copy(target); controls.update(); return; }
+  if (!animate) { camera.position.copy(to); camera.up.copy(upNow()); syncOrbitUp(); controls.target.copy(target); controls.update(); return; }
   tween = { t0: performance.now(), dur: 550, fromP: camera.position.clone(), toP: to, fromT: controls.target.clone(), toT: target, fromU: camera.up.clone() };
 }
 
@@ -1675,7 +1683,7 @@ function animate(now) {
     camera.position.lerpVectors(tween.fromP, tween.toP, e);
     controls.target.lerpVectors(tween.fromT, tween.toT, e);
     camera.up.lerpVectors(tween.fromU, upNow(), e).normalize();     // a view puts the board upright again (on a phone, expanded: on its nose)
-    if (k === 1) tween = null;
+    if (k === 1) { tween = null; camera.up.copy(upNow()); syncOrbitUp(); }
   }
   const want = state.flip ? Math.PI : 0;
   if (flipNow !== want) {
@@ -1762,7 +1770,8 @@ class View2D {
     ctx.lineJoin = 'round';
     this.w = r.width; this.h = r.height; this.vex = vex;
     this.s0 = Math.max(1e-6, Math.min((r.width - 2 * pad) / (x1 - x0), (r.height - 2 * pad) / ((y1 - y0) * vex)));
-    if (this.zoom <= 1) { this.zoom = 1; this.mx = (x0 + x1) / 2; this.my = (y0 + y1) / 2; }
+    if (!(this.zoom > 0)) this.zoom = 1;
+    if (this.zoom <= 1) { this.mx = (x0 + x1) / 2; this.my = (y0 + y1) / 2; }   // zoomed out (down to half the fit): kept centred
     // while a point is being dragged the view holds still (refitting to the changing board would move the point away
     // from the pointer and run off)
     if (this.hold && this.hold.w === r.width && this.hold.h === r.height) { this.s0 = this.hold.s0; this.zoom = this.hold.zoom; this.mx = this.hold.mx; this.my = this.hold.my; }
@@ -1903,7 +1912,7 @@ class View2D {
     if (this.ptrs.has(e.pointerId)) this.ptrs.set(e.pointerId, [px, py]);
     if (this.pinch && this.ptrs.size >= 2) {
       const [a, b] = [...this.ptrs.values()], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-      this.zoom = clip((this.pinch.zoom * Math.hypot(a[0] - b[0], a[1] - b[1])) / this.pinch.d, 1, 40);
+      this.zoom = clip((this.pinch.zoom * Math.hypot(a[0] - b[0], a[1] - b[1])) / this.pinch.d, 0.5, 40);
       this.s = this.s0 * this.zoom;
       this.mx = this.pinch.wx - (mx - this.w / 2) / this.s; this.my = this.pinch.wy + (my - this.h / 2) / (this.vex * this.s);
       this.redraw();
@@ -1939,12 +1948,12 @@ class View2D {
   wheel(e) {
     e.preventDefault();
     const [px, py] = this.pos(e), wx = this.wx(px), wy = this.wy(py);
-    this.zoom = clip(this.zoom * Math.exp(-e.deltaY * 0.0015), 1, 40);
+    this.zoom = clip(this.zoom * Math.exp(-e.deltaY * 0.0015), 0.5, 40);
     this.s = this.s0 * this.zoom;
     this.mx = wx - (px - this.w / 2) / this.s; this.my = wy + (py - this.h / 2) / (this.vex * this.s);
     this.redraw();
   }
-  zoomBy(f) { this.zoom = clip(this.zoom * f, 1, 40); this.redraw(); }
+  zoomBy(f) { this.zoom = clip(this.zoom * f, 0.5, 40); this.redraw(); }
   fit() { this.zoom = 1; this.redraw(); }
 }
 
@@ -2129,7 +2138,7 @@ function fitPtsNow(P, b, which) {
   }
   if (which.includes('sections') && !P.section_pts) {
     // sections are built from the settings; shaping one with control points (Edit here) adds its change on top
-    P.section_pts = []; P.sec_v = 6;
+    P.section_pts = []; P.sec_v = 7;
   }
   if (which.includes('profile') && !P.rocker_pts) {
     const f = fitProfilePts(pr.x, pr.zb, pr.traw, p.length);
@@ -3129,6 +3138,16 @@ function migrateSecs(P) {
   } catch (e) { console.error(e); P.section_pts = []; }
   P.sec_v = 6;
 }
+/** Round 44: how the settings make a section changed (round soft tucks, a roll keeping the stringer on the rocker),
+ *  so what each shaped section was measured against is made again from the settings as they now draw it. The board
+ *  at a shaped section is then exactly what its points draw (nothing left over from the old way to put a kink in it). */
+function rebaseSecs(P) {
+  try {
+    const q = { ...P, section_pts: null }, b = buildBoard(q);
+    for (const c of P.section_pts) { const o = secShapeAt(b, c.x); c.r = { u: o.u.map((v) => +v.toFixed(5)), v: o.v.map((v) => +v.toFixed(5)) }; delete c.s; }
+  } catch (e) { console.error(e); }
+  P.sec_v = 7;
+}
 const SEC_SKIP = new Set(['outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'tools', 'deck_contours', 'swallow_rail', 'marks', 'anchors', 'handles', 'slices', 'target_volume', 'lock_volume']);
 const secSig = (P) => JSON.stringify(Object.keys(P).sort().filter((k) => !SEC_SKIP.has(k) && !PTS_KEYS.includes(k) && !PROFILE_KEYS.includes(k)).map((k) => [k, P[k]]));
 
@@ -3168,6 +3187,14 @@ function setFocus(name) {
 }
 
 function wirePanels() {
+  // phones: the three graphs are tabs (one at a time, full width); the choice is remembered
+  const setTab = (t) => {
+    $('.panels').dataset.tab = t; prefs.mtab = t; savePrefs();
+    document.querySelectorAll('#mtabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+    requestAnimationFrame(drawPanels);
+  };
+  $('#mtabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) setTab(b.dataset.tab); });
+  if (prefs.mtab) setTab(prefs.mtab);
   $('#slicebar').addEventListener('input', (e) => {
     if (e.target.id !== 'scrub') return;
     state.scrub = +e.target.value;
@@ -3381,7 +3408,9 @@ function runTrace() {
   TR.traces = { 1: traceHalf(data, f, 1), '-1': traceHalf(data, f, -1) };
   const peak = (t) => Math.max(...t.hw);
   // start with the side that found a board and stands out more from the floor
-  TR.side = peak(TR.traces[1]) < 2 ? -1 : peak(TR.traces[-1]) < 2 ? 1 : TR.traces[1].contrast >= TR.traces[-1].contrast ? 1 : -1;
+  // (the side whose edge was seen more clearly along its length; then the one that stands out more from the floor)
+  const better = (a, b) => (Math.abs(a.quality - b.quality) > 0.03 ? a.quality > b.quality : a.contrast >= b.contrast);
+  TR.side = peak(TR.traces[1]) < 2 ? -1 : peak(TR.traces[-1]) < 2 ? 1 : better(TR.traces[1], TR.traces[-1]) ? 1 : -1;
   useTrace();
   if (peak(TR.traces[TR.side]) < 2) {
     toast('Could not find the edge of the board. Check the nose and tail marks, or try a photo on a floor that contrasts more.');
@@ -3481,9 +3510,17 @@ function drawTrace(v) {
   const sayLen = () => { const el = $('#tr-L'); if (el) el.textContent = ftin(traceLen()); };
   for (const p of TR.pts) {
     const i = pts.indexOf(p), tail = i === 0, nose = i === n - 1;
-    const lo = i > 0 ? pts[i - 1][0] + 0.25 : -f.pad, hi = i < n - 1 ? pts[i + 1][0] - 0.25 : L + f.pad;
+    // the tail end and nose tip slide freely along the stringer (points they pass are dropped); the others stay
+    // between their neighbours
+    const lo = tail ? -f.pad : nose ? pts[0][0] + 12 : pts[i - 1][0] + 0.25, hi = nose ? L + f.pad : tail ? pts[n - 1][0] - 12 : pts[i + 1][0] - 0.25;
     v.point(ctx, { x: p[0], y: p[1], kind: 'anchor', color: TRACE_COL,
-      drag: (wx, wy) => { p[0] = clip(wx, lo, hi); if (!nose) p[1] = clip(wy, 0, f.ymax); if (tail || nose) sayLen(); },
+      drag: (wx, wy) => {
+        p[0] = clip(wx, lo, hi); if (!nose) p[1] = clip(wy, 0, f.ymax);
+        if (tail || nose) {
+          for (const q of [...TR.pts]) if (q !== p && (nose ? q[0] > p[0] - 0.25 : q[0] < p[0] + 0.25) && q !== pts[nose ? 0 : n - 1]) dropFrom(TR.pts, q);
+          sayLen();
+        }
+      },
       remove: tail || nose ? null : () => dropFrom(TR.pts, p) });
   }
   // arms at the two ends: the direction the line leaves the tip, and how far it holds it
@@ -3922,6 +3959,8 @@ function generate() {
 }
 function wireStart() {
   $('#st-new').addEventListener('click', () => { $('#st-home').hidden = true; $('#st-form').hidden = false; renderNewForm(); });
+  // New board in the top bar: straight to the form (Back goes to the start screen, where Continue returns to this board)
+  $('#btn-new').addEventListener('click', () => { $('#st-continue').hidden = false; $('#start').hidden = false; $('#st-home').hidden = true; $('#st-form').hidden = false; renderNewForm(); });
   $('#st-load').addEventListener('click', () => { openLibrary(); });
   $('#st-continue').addEventListener('click', closeStart);
   $('#st-form').addEventListener('submit', (e) => { e.preventDefault(); generate(); });

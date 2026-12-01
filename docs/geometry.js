@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=56';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=57';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -2213,9 +2213,10 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   // a concave keeps the stringer on the rocker: the concave is made by the rails and the concave's edges dropping
   // below it (away from the deck), so the rocker you set stays the bottom along the stringer. Where the concave blends
   // out the rails come back up to the stringer (flatter); near a closing tip, where the board is only rail, they wrap
-  // up to meet it. A roll keeps the rails and drops the stringer, as before.
+  // up to meet it. A roll is the same the other way up: the stringer stays on the rocker and the rails lift, so going
+  // from a roll into a concave the stringer (the rocker) never moves and the rail lines run on without a kink.
   const gOut = con > 0 ? smoother(clip((2.5 - hi) / 1.5, 0, 1)) : 0;
-  const contour = (yr) => { const eta = clip((yi + (yr * (hi - yi)) / hs) / hs, 0, 1), g = gW(eta); return (con > 0 ? -con * (1 - gOut) * g : con * (1 - g)) + (dbl * eta ** 1.5 * (1 - eta) ** 2) / K2 + vee * eta; };
+  const contour = (yr) => { const eta = clip((yi + (yr * (hi - yi)) / hs) / hs, 0, 1), g = gW(eta); return -con * (1 - gOut) * g + (dbl * eta ** 1.5 * (1 - eta) ** 2) / K2 + vee * eta; };
   // the deck: from the stringer round to the rail apex (a superellipse, as before), then the deck contours
   const dc = p.deck_contours && p.deck_contours.length ? deckContoursAt(p, xi) : null;
   const dtl = p.tools && p.tools.length ? deckToolsAt(p, xi) : null;
