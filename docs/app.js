@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=55';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=55';
-import { importS3dx, setSectionAt } from './s3dx.js?v=55';
-import { exportS3dx } from './s3dxout.js?v=55';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=55';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=56';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=56';
+import { importS3dx, setSectionAt } from './s3dx.js?v=56';
+import { exportS3dx } from './s3dxout.js?v=56';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=56';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -1339,7 +1339,10 @@ camera.position.set(50, 45, 70);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-const UP = new THREE.Vector3(0, 1, 0);
+const UP = new THREE.Vector3(0, 1, 0), UP_LONG = new THREE.Vector3(1, 0, 0);
+/** A phone held upright: an expanded view stands the board on its nose (long way up the screen), so it is bigger. */
+const phoneTall = () => matchMedia('(max-width: 820px) and (orientation: portrait)').matches;
+const upNow = () => (phoneTall() && state.focus === 'view' && state.view !== 'tail' ? UP_LONG : UP);
 
 // Studio lighting: soft key + fill, glossy glassed board.
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -1646,7 +1649,7 @@ function updateMesh(data) {
 let tween = null;
 function setView(name, animate = true) {
   const L = state.board?.params.length ?? 72;
-  const d = L * 1.55 * Math.max(1, 1.6 / camera.aspect);   // scales with board length; back off on tall, narrow screens
+  const d = upNow() !== UP && name !== 'tail' ? L * 2.7 : L * 1.55 * Math.max(1, 1.6 / camera.aspect);   // scales with board length; back off on tall, narrow screens (unless it stands up)
   const bb = wireMesh.geometry.boundingBox;
   const cy = bb ? (bb.min.y + bb.max.y) / 2 : 2;
   const views = {
@@ -1660,7 +1663,7 @@ function setView(name, animate = true) {
   const to = new THREE.Vector3(...views[name]).add(target);
   state.view = name;
   document.querySelectorAll('#views button[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === name));
-  if (!animate) { camera.position.copy(to); camera.up.copy(UP); controls.target.copy(target); controls.update(); return; }
+  if (!animate) { camera.position.copy(to); camera.up.copy(upNow()); controls.target.copy(target); controls.update(); return; }
   tween = { t0: performance.now(), dur: 550, fromP: camera.position.clone(), toP: to, fromT: controls.target.clone(), toT: target, fromU: camera.up.clone() };
 }
 
@@ -1671,7 +1674,7 @@ function animate(now) {
     const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
     camera.position.lerpVectors(tween.fromP, tween.toP, e);
     controls.target.lerpVectors(tween.fromT, tween.toT, e);
-    camera.up.lerpVectors(tween.fromU, UP, e).normalize();          // a view puts the board upright again
+    camera.up.lerpVectors(tween.fromU, upNow(), e).normalize();     // a view puts the board upright again (on a phone, expanded: on its nose)
     if (k === 1) tween = null;
   }
   const want = state.flip ? Math.PI : 0;
@@ -1744,11 +1747,16 @@ class View2D {
 
   /** Size the canvas, set the world -> pixel transform for extent [x0, x1, y0, y1], return the context. */
   begin([x0, x1, y0, y1], vex = 1, pad = 22) {
-    const r = this.c.getBoundingClientRect(), dpr = devicePixelRatio || 1;
-    this.c.width = Math.max(1, Math.round(r.width * dpr));
-    this.c.height = Math.max(1, Math.round(r.height * dpr));
+    const rr = this.c.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    this.c.width = Math.max(1, Math.round(rr.width * dpr));
+    this.c.height = Math.max(1, Math.round(rr.height * dpr));
     const ctx = this.c.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // the Plan and Profile graphs expanded on a phone held upright are drawn turned a quarter, nose up, so the board
+    // runs the long way of the screen; everything below works in the turned frame (pos() turns touches the same way)
+    const pn = this.c.closest('[data-panel]')?.dataset.panel;
+    this.rot = !this.self && (pn === 'plan' || pn === 'profile') && state.focus === pn && phoneTall();
+    const r = this.rot ? { width: rr.height, height: rr.width } : rr;
+    if (this.rot) ctx.setTransform(0, -dpr, dpr, 0, 0, rr.height * dpr); else ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, r.width, r.height);
     ctx.font = '10px "IBM Plex Mono", monospace';
     ctx.lineJoin = 'round';
@@ -1766,14 +1774,18 @@ class View2D {
   Y(y) { return this.h / 2 - (y - this.my) * this.vex * this.s; }
   wx(px) { return this.mx + (px - this.w / 2) / this.s; }
   wy(py) { return this.my - (py - this.h / 2) / (this.vex * this.s); }
-  pos(e) { const r = this.c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  pos(e) { const r = this.c.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top; return this.rot ? [r.height - sy, sx] : [sx, sy]; }
 
   path(ctx, xs, ys, close = false) {
     ctx.beginPath();
     for (let i = 0; i < xs.length; i++) (i ? ctx.lineTo(this.X(xs[i]), this.Y(ys[i])) : ctx.moveTo(this.X(xs[i]), this.Y(ys[i])));
     if (close) ctx.closePath();
   }
-  text(ctx, str, px, py, color = COLORS.muted, align = 'center') { ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(str, px, py); }
+  text(ctx, str, px, py, color = COLORS.muted, align = 'center') {
+    ctx.fillStyle = color; ctx.textAlign = align;
+    if (!this.rot) { ctx.fillText(str, px, py); return; }
+    ctx.save(); ctx.translate(px, py); ctx.rotate(Math.PI / 2); ctx.fillText(str, 0, 0); ctx.restore();   // labels read upright on the turned graph
+  }
 
   /** Draw a point and remember it for hit-testing.
       h = { x, y, kind, color, locked, drag, remove, select, ghost, on, view (usable with Edit points off), light (drag needs no rebuild) } */
@@ -2318,6 +2330,19 @@ function drawProfilePts(v, ctx, data) {
 const secPts = () => state.params.section_pts;
 /** Edited sections of control points, drawn like edited slices (highlighted in the graphs and the skeleton). */
 const edSecs = (p) => (p.section_pts || []).filter((c) => c.e).map((c) => ({ x: c.x, edited: true }));
+/** Open an edited section from its orange line (Plan or Profile): its points come up in Sections, where Restore
+ *  takes back what was changed there. */
+function openEditedSec(x) {
+  const c = (state.params.section_pts || []).find((q) => Math.abs(q.x - x) < 1e-6);
+  if (!c) return;
+  secDone(); state.secSel = c.x; state.scrub = c.x; state.pt = null;
+  if (!prefs.edit) { prefs.edit = true; savePrefs(); syncPanelTools(); }
+  saveLocal(); schedule();
+}
+/** A grab handle on an edited section's orange line: click it to open that section. */
+function edSecHandle(v, ctx, x, y) {
+  v.point(ctx, { x, y, kind: 'slice', color: EDITED_COLOR, view: true, light: true, on: state.secSel != null && Math.abs(x - state.secSel) < 1e-6, select: () => openEditedSec(x) });
+}
 /** The section of control points at the scrub position, if there is one there. */
 const secAtScrub = (data) => { const sp = secPts(), x = scrubX(data); return sp ? sp.findIndex((c) => Math.abs(c.x - x) < 0.13) : -1; };
 const unwrapNear = (a, ref) => { while (a - ref > Math.PI) a -= 2 * Math.PI; while (a - ref < -Math.PI) a += 2 * Math.PI; return a; };
@@ -2464,6 +2489,14 @@ function drawPlan(v, data) {
   for (const r of p.bottom) {
     ctx.beginPath(); ctx.moveTo(v.X(r.x), v.Y(-W / 2 - 0.2)); ctx.lineTo(v.X(r.x), v.Y(-W / 2 - 0.2) + 5); ctx.stroke();
     if (v.s * 12 > 70) v.text(ctx, SHORT[r.type], v.X(r.x), v.Y(-W / 2 - 0.2) + 15, COLORS.muted);
+  }
+
+  // edited sections: an orange line across the board, click its handle to open that section
+  for (const sl of edSecs(p)) {
+    const half = lerpAt(x, h, sl.x), on = state.secSel != null && Math.abs(sl.x - state.secSel) < 1e-6;
+    ctx.strokeStyle = EDITED_COLOR; ctx.globalAlpha = on ? 1 : 0.6; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(v.X(sl.x), v.Y(-half)); ctx.lineTo(v.X(sl.x), v.Y(half)); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = 1;
+    edSecHandle(v, ctx, sl.x, half);
   }
 
   // where the Sections view is looking
@@ -2617,6 +2650,7 @@ function drawProfile(v, data) {
   for (const sl of [...p.slices, ...edSecs(p)]) {          // shaped sections (edited control-point sections highlighted)
     ctx.strokeStyle = sl.edited && !sl.id ? EDITED_COLOR : SLICE_COLOR; ctx.globalAlpha = sl.id === state.sel || (state.secSel != null && Math.abs(sl.x - state.secSel) < 1e-6) ? 1 : 0.6;
     ctx.beginPath(); ctx.moveTo(v.X(sl.x), v.Y(zb(sl.x))); ctx.lineTo(v.X(sl.x), v.Y(dk(sl.x))); ctx.stroke(); ctx.globalAlpha = 1;
+    if (sl.edited && !sl.id) edSecHandle(v, ctx, sl.x, dk(sl.x));
   }
   if (state.sel === null) {                             // where the Sections view is looking
     const sx = scrubX(data);
@@ -2964,7 +2998,7 @@ function renderSliceBar(data) {
       const chips = ed.filter((c) => c !== cur).map((c) => `<button data-cx="${c.x}" title="Edited section: open it">${sliceLabel(c, L)}</button>`).join('');
       bar.innerHTML = cur
         ? `<span class="editing">Shaping ${sliceLabel(cur, L)}</span><button data-done title="Finish and go back to rolling through the board (Esc)">Done</button>
-          <button data-del title="Take this shaped section out (back to the board's own shape here)">Remove</button>${chips}`
+          <button data-del title="Undo what you changed in this section: back to the board's own shape here">Restore</button>${chips}`
         : `<input type="range" id="scrub" min="0.5" max="${L - 0.5}" step="0.25" aria-label="Position along the board"><span class="where" id="scrub-where"></span>
           <button data-edit title="Shape the section at this spot with control points">${near ? 'Edit this one' : 'Edit here'}</button>${chips}`;
     }
@@ -3122,8 +3156,10 @@ function addSlice(x) {
 }
 
 function setFocus(name) {
+  const was = state.focus;
   state.focus = state.focus === name ? null : name;
   $('.stage').dataset.focus = state.focus || '';
+  if (phoneTall() && (was === 'view' || state.focus === 'view')) requestAnimationFrame(() => setView(state.view || 'threeq'));   // stand the board up, or lay it back down
   document.querySelectorAll('[data-act="max"]').forEach((b) => {
     const mine = (b.closest('[data-panel]')?.dataset.panel || 'view') === state.focus;
     b.textContent = mine ? '⤡' : '⤢';
