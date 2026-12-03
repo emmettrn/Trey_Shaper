@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=57';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=57';
-import { importS3dx, setSectionAt } from './s3dx.js?v=57';
-import { exportS3dx } from './s3dxout.js?v=57';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=57';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=58';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=58';
+import { importS3dx, setSectionAt } from './s3dx.js?v=58';
+import { exportS3dx } from './s3dxout.js?v=58';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=58';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -1343,7 +1343,8 @@ controls.dampingFactor = 0.08;
 const UP = new THREE.Vector3(0, 1, 0), UP_LONG = new THREE.Vector3(1, 0, 0);
 /** A phone held upright: an expanded view stands the board on its nose (long way up the screen), so it is bigger. */
 const phoneTall = () => matchMedia('(max-width: 820px) and (orientation: portrait)').matches;
-const upNow = () => (phoneTall() && state.focus === 'view' && state.view !== 'tail' ? UP_LONG : UP);
+// (the 3D board stays the right way up when expanded: turning it with a finger works the same as anywhere else)
+const upNow = () => UP;
 /** Turning the board with a finger goes round the camera's up: standing on its nose, a swipe across spins it about
  *  its stringer (turning it over), a swipe up and down tips it toward you, as it would in your hands. */
 function syncOrbitUp() {
@@ -3193,7 +3194,11 @@ function wirePanels() {
     document.querySelectorAll('#mtabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     requestAnimationFrame(drawPanels);
   };
-  $('#mtabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) setTab(b.dataset.tab); });
+  $('#mtabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-tab]'); if (!b) return;
+    if (prefs.mfold) { prefs.mfold = false; savePrefs(); applyMobileFold(); }   // folded into the tabs: a tap opens it again
+    setTab(b.dataset.tab);
+  });
   if (prefs.mtab) setTab(prefs.mtab);
   $('#slicebar').addEventListener('input', (e) => {
     if (e.target.id !== 'scrub') return;
@@ -3295,6 +3300,7 @@ function render(data) {
   const s = data.stats;
   $('#s-vol').textContent = s.volume_l.toFixed(2);
   $('#s-dims').textContent = `${ftin(s.length_in)} × ${fracIn(s.width_in)}″ × ${fracIn(s.thickness_in)}″`;
+  $('#s-name').textContent = state.boardName || '';     // the board's name, when it has one
   $('#stats').title = `nose 12″ ${fracIn(s.nose_width_12_in)}″ · tail 12″ ${fracIn(s.tail_width_12_in)}″ · plan area ${s.plan_area_in2.toFixed(0)} sq in · ${(s.triangles / 1000).toFixed(1)}k triangles · ${data.build_ms} ms`;
   $('#warnings').innerHTML = data.warnings.map((w) => `<span>${w}</span>`).join('');
 
@@ -3992,15 +3998,26 @@ function applyFold() {
   if (panels.every((p) => F[p.dataset.panel]) && F.view) { F.plan = false; applyFold(); return; }   // always keep something to look at
   requestAnimationFrame(() => { placeSplitters(); resize(); drawPanels?.(); });
 }
+function applyMobileFold() {
+  $('.stage').dataset.gfold = prefs.mfold ? '1' : '';
+  requestAnimationFrame(() => { resize(); drawPanels?.(); });
+}
 function wireFold() {
   for (const p of document.querySelectorAll('.panel')) {
     const b = document.createElement('button');
     b.className = 'fold'; b.type = 'button';
     p.querySelector('figcaption').prepend(b);
-    b.addEventListener('click', () => { const F = prefs.fold || (prefs.fold = {}); F[p.dataset.panel] = !F[p.dataset.panel]; savePrefs(); applyFold(); });
+    b.addEventListener('click', () => {
+      // on a phone the graphs are tabs: folding one folds them all down into the tab strip (tap a tab to open again)
+      if (matchMedia('(max-width: 820px)').matches) { prefs.mfold = !prefs.mfold; savePrefs(); applyMobileFold(); return; }
+      const F = prefs.fold || (prefs.fold = {}); F[p.dataset.panel] = !F[p.dataset.panel]; savePrefs(); applyFold();
+    });
   }
   $('#t-fold').addEventListener('click', () => { (prefs.fold || (prefs.fold = {})).view = true; savePrefs(); applyFold(); });
   $('#t-unfold').addEventListener('click', () => { prefs.fold.view = false; savePrefs(); applyFold(); });
+  $('#t-more').addEventListener('click', () => { $('.viewbar').classList.toggle('open'); $('#t-more').classList.toggle('on', $('.viewbar').classList.contains('open')); });
+  $('#t-max2').addEventListener('click', () => $('#t-max').click());
+  applyMobileFold();
 }
 
 /* ========================================================================= */
