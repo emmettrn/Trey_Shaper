@@ -14,7 +14,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 40 16%22%3E%3Cpath d=%22M2 8C8 1 30 1 38 8 30 15 8 15 2 8Z%22 fill=%22%233cc8b4%22/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=59" />
+  <link rel="stylesheet" href="style.css?v=60" />
   <script type="importmap">
     {
       "imports": {
@@ -69,10 +69,11 @@
         <div class="viewbar">
           <div class="seg" id="views">
             <button data-view="threeq" class="on">3/4</button>
-            <button data-view="deck">Top</button>
+            <button data-view="deck" title="Looking down on the deck">Top</button>
+            <button data-view="bottom" title="The board turned over, looking down on the bottom">Bottom</button>
             <button data-view="side">Side</button>
-            <button data-view="tail">Tail</button>
-            <button id="t-flip" class="flip" title="Turn the board over, so the bottom can be looked at the same way as the deck">Bottom up</button>
+            <button data-view="nose" title="Looking down the board from the nose">Nose</button>
+            <button data-view="tail" title="Looking up the board from the tail">Tail</button>
             <button id="t-pan" title="Move: drag slides the board across the screen without turning it (to look at the nose or tail up close). Click again to go back to turning it.">✥</button>
             <button id="t-more" class="mob" title="Lights and display">☀︎</button><button id="t-max2" class="mob" title="Expand">⤢</button>
           </div>
@@ -110,6 +111,10 @@
             <span class="slicebar" id="slicebar"></span>
             <span class="tools"><button data-act="edit" title="Switch between looking (zoom and pan only) and editing (drag points, click a line to add one)">Edit points</button><button data-act="corner" hidden title="Let this point's two arms turn on their own (a corner), or line them up again (smooth)">Make corner</button><button data-act="clear" hidden title="Remove the anchor points on this section">Clear points</button><button data-act="vex" title="Switch between true scale and exaggerated height"></button><button data-act="fit" title="Fit to panel">Fit</button><button data-act="max" title="Expand">⤢</button></span>
           </figcaption><canvas id="c-sections"></canvas>
+          <div class="sec-blend" id="sec-blend" hidden>
+            <label title="How far this section's shape carries toward the tail: left = just around this section, right = all the way to the tail"><span>blend to tail</span><input type="range" id="blend-tail" min="0" max="1" step="0.01" aria-label="Blend toward the tail"><b id="blend-tail-v"></b></label>
+            <label title="How far this section's shape carries toward the nose: left = just around this section, right = all the way to the nose"><span>blend to nose</span><input type="range" id="blend-nose" min="0" max="1" step="0.01" aria-label="Blend toward the nose"><b id="blend-nose-v"></b></label>
+          </div>
         </figure>
       </div>
     </section>
@@ -184,6 +189,6 @@
     <button id="install-x" aria-label="Dismiss">Got it</button>
   </div>
 
-  <script type="module" src="app.js?v=59"></script>
+  <script type="module" src="app.js?v=60"></script>
 </body>
 </html>

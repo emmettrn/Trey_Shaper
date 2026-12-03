@@ -54,14 +54,16 @@ function boardRows(board) {
 /** Lay the board in one blank. Returns the best place (or the nearest miss): s (inches from the blank's nose to the
  *  board's nose), tilt (radians, nose down positive), dz, and the smallest clearances under the bottom and at the
  *  outline, with where each is tightest (inches from the board's nose). */
+/** The least foam left all round the board in the blank: deck, bottom, rails and both ends (inches). */
+export const BLANK_MARGIN = 1 / 8;
 export function fitInBlank(B, rows, L, opts = {}) {
-  const S = blankShape(B), c = S.L / 2, deckGap = opts.deckGap ?? 0;
-  if (L > S.L + 1e-6) return { fits: false, why: 'length', short: L - S.L };
-  const sMax = S.L - L, sStep = Math.max(0.25, sMax / 24), tilts = [];
+  const M = opts.margin ?? BLANK_MARGIN, S = blankShape(B), c = S.L / 2, deckGap = opts.deckGap ?? M;
+  if (L + 2 * M > S.L + 1e-6) return { fits: false, why: 'length', short: L + 2 * M - S.L, margin: M };
+  const sMin = M, sMax = S.L - L - M, sStep = Math.max(0.25, (sMax - sMin) / 24), tilts = [];
   for (let d = -1.5; d <= 1.5001; d += 0.25) tilts.push((d * Math.PI) / 180);
   // the outline only depends on where the board sits along the blank
   let best = null;
-  for (let s = 0; s <= sMax + 1e-9; s += sStep) {
+  for (let s = sMin; s <= sMax + 1e-9; s += sStep) {
     let side = Infinity, sideAt = 0;
     const U = rows.rows.map((r) => s + (L - r.x));
     const blk = U.map((u) => ({ bot: S.bottom(u), deck: S.deck(u), half: S.half(u) }));
@@ -72,11 +74,11 @@ export function fitInBlank(B, rows, L, opts = {}) {
       rows.rows.forEach((r, i) => { const v = blk[i].deck - deckGap - (r.hi + t * (U[i] - c)); if (v < dz) dz = v; });
       let under = Infinity, underAt = 0;
       rows.rows.forEach((r, i) => { const g = r.lo + t * (U[i] - c) + dz - blk[i].bot; if (g < under) { under = g; underAt = L - r.x; } });
-      const score = Math.min(under, side);
+      const score = Math.min(under, side) - M;
       if (!best || score > best.score) best = { s, tilt: t, dz, under, underAt, side, sideAt, score };
     }
   }
-  return { ...best, fits: best.under >= 0 && best.side >= 0 };
+  return { ...best, margin: M, fits: best.under >= M - 1e-9 && best.side >= M - 1e-9 };
 }
 
 /** Every blank in the list, fitted: those the board fits in first, closest fit (least foam to spare) first; then

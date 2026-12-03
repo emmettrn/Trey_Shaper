@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=59';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=59';
-import { importS3dx, setSectionAt } from './s3dx.js?v=59';
-import { exportS3dx } from './s3dxout.js?v=59';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=59';
-import { fitBlanks, blankInBoard } from './blanks.js?v=59';
-import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=59';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight } from './geometry.js?v=60';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=60';
+import { importS3dx, setSectionAt } from './s3dx.js?v=60';
+import { exportS3dx } from './s3dxout.js?v=60';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=60';
+import { fitBlanks, blankInBoard } from './blanks.js?v=60';
+import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=60';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -106,8 +106,9 @@ function buildBlankGroup() {
   const det = document.createElement('details');
   det.className = 'group'; det.id = 'blank-group';
   det.innerHTML = `<summary>Blank</summary><div class="fields">
-    <div class="help">The board is laid in each blank with its deck as close to the blank's deck as it goes, slid and tipped
-      to leave the most foam under the bottom. Blanks it fits come first, the closest fit (least foam to spare) at the top.
+    <div class="help">The board is laid in each blank with its deck as close to the blank's deck as it goes (1/8″ under it),
+      slid and tipped to leave the most foam under the bottom. It needs at least 1/8″ of foam all round: deck, bottom,
+      rails and both ends. Blanks it fits come first, the closest fit (least foam to spare) at the top.
       From the ${BLANKS_SOURCE}, natural rockers.</div>
     <label class="blank-foam">Foam <select id="blank-foam"><option value="all">All</option><option value="PU">PU</option><option value="EPS">EPS</option></select></label>
     <div id="blank-out" class="blank-out"></div></div>`;
@@ -116,7 +117,7 @@ function buildBlankGroup() {
   det.addEventListener('toggle', () => { if (!det.open) { state.blankShow = null; drawPanels(); } updateBlanks(true); });
   det.querySelector('#blank-out').addEventListener('click', (e) => {
     const r = e.target.closest('[data-blank]'); if (!r) return;
-    state.blankPick = r.dataset.blank; updateBlanks(true);
+    state.blankPick = decodeURIComponent(r.dataset.blank); updateBlanks(true);
   });
   return det;
 }
@@ -133,11 +134,12 @@ function updateBlanks(force = false) {
   const fromNose = (v) => `${fracIn(Math.max(0, v))}″ from the nose`;
   const row = (r) => {
     const b = r.blank, on = pick && r === pick;
-    const why = r.why === 'length' ? `${fracIn(r.short)}″ too short`
-      : r.fits ? `${r.spare != null ? r.spare.toFixed(1) + ' L to spare · ' : ''}${fracIn(r.under)}″ under the bottom at its tightest (${fromNose(r.underAt)})`
-      : r.under < r.side ? `bottom comes through by ${fracIn(-r.under)}″ ${fromNose(r.underAt)}` : `outline is ${fracIn(-r.side)}″ wider than the blank ${fromNose(r.sideAt)}`;
+    const M = r.margin ?? 0.125, tight = (g) => (g < 0 ? `comes through by ${fracIn(-g)}″` : `has only ${fracIn(g)}″`);
+    const why = r.why === 'length' ? `${fracIn(r.short)}″ too short (with ${fracIn(M)}″ at each end)`
+      : r.fits ? `${r.spare != null ? r.spare.toFixed(1) + ' L to spare · ' : ''}${fracIn(r.under)}″ under the bottom at its tightest (${fromNose(r.underAt)}), ${fracIn(r.side)}″ at the rail`
+      : r.under < r.side ? `bottom ${tight(r.under)} ${fromNose(r.underAt)} (needs ${fracIn(M)}″)` : `outline ${tight(r.side)} to the blank's edge ${fromNose(r.sideAt)} (needs ${fracIn(M)}″)`;
     const place = r.why === 'length' ? '' : ` · nose ${fracIn(r.s)}″ in from the blank's nose${Math.abs(r.tilt) > 1e-6 ? `, ${r.tilt > 0 ? 'nose' : 'tail'} tipped down ${Math.abs(r.tilt * 180 / Math.PI).toFixed(2)}°` : ''}`;
-    return `<button type="button" class="blank-row${on ? ' on' : ''}${r.fits ? '' : ' miss'}" data-blank="${b.name + b.foam}">
+    return `<button type="button" class="blank-row${on ? ' on' : ''}${r.fits ? '' : ' miss'}" data-blank="${encodeURIComponent(b.name + b.foam)}">
       <b>${b.name}</b> <span class="kind">${b.kind} · ${b.foam}</span><small>${ftin(b.len)} × ${fracIn(b.width)}″ × ${fracIn(b.thick)}″${b.litres ? ' · ' + b.litres + ' L' : ''}</small>
       <span class="why">${why}${place}</span></button>`;
   };
@@ -347,6 +349,7 @@ function bottomChanged(rebuild) {
 }
 
 /** Rebuild the station rows (nose first). Only on structural changes, so typing never loses focus. */
+const WIDTH_TIP = 'how the depth carries out toward the rails: high = deep most of the way out, middle = an even dish, low = deep only near the stringer; all the way left the concave narrows and leaves flat panels out to the rails (the rails keep their whole tuck)';
 function renderBottomTable() {
   const P = state.params, L = P.length, box = bottomUI.rows;
   if (!box) return;
@@ -369,7 +372,10 @@ function renderBottomTable() {
         <button class="ghost until" title="Make this a stretch: the same contour from here until another spot">until…</button></div>
       <div class="trow cw" title="how the depth carries out toward the rails: high = deep most of the way out, middle = an even dish, low = deep only near the stringer; all the way left the concave narrows and leaves flat panels out to the rails (the rails keep their whole tuck)"><span>width</span><input type="range" class="cwr" min="-1" max="1" step="0.01" aria-label="Concave width"><span class="cwv"></span></div>`;
     const q = (s) => el.querySelector(s);
-    el.querySelector('.cwr').addEventListener('input', (e) => { r.w = +e.target.value; paint(); schedule(); });
+    // a roll's slider is its curve (flatter to more belly, -1..1, an even roll in the middle), kept in the same w the
+    // concave's width uses (0.5 = the even roll)
+    const rollC = (w) => (w < 0.5 ? (w - 0.5) / 1.5 : (w - 0.5) / 0.5), rollW = (c) => (c < 0 ? 0.5 + 1.5 * c : 0.5 + 0.5 * c);
+    el.querySelector('.cwr').addEventListener('input', (e) => { r.w = r.type === 'roll' ? rollW(+e.target.value) : +e.target.value; paint(); schedule(); });
     el.querySelector('.cwr').addEventListener('change', () => saveLocal());
     const paint = () => {
       const names = BOTTOM_DEPTHS[r.type];
@@ -381,7 +387,12 @@ function renderBottomTable() {
       q('.pos').value = fracIn(showPos(r));
       q('.line3').hidden = !r.to; q('.until').hidden = !!r.to; q('.line4').hidden = !r.to;
       q('.cw').hidden = !['concave', 'roll', 'concave_double'].includes(r.type);
-      const wv = r.w !== undefined && r.w !== null && Number.isFinite(+r.w) ? +r.w : 0.5; q('.cwr').value = wv; q('.cwr').style.setProperty('--pct', `${((wv + 1) / 2) * 100}%`); q('.cwv').textContent = wv < -0.05 ? 'panels' : wv < 0.34 ? 'narrow' : wv > 0.66 ? 'wide' : 'medium';
+      const wv = r.w !== undefined && r.w !== null && Number.isFinite(+r.w) ? +r.w : 0.5, roll = r.type === 'roll', sv = roll ? rollC(wv) : wv;
+      q('.cwr').value = sv; q('.cwr').style.setProperty('--pct', `${((sv + 1) / 2) * 100}%`);
+      q('.cw > span').textContent = roll ? 'curve' : 'width';
+      q('.cw').title = roll ? 'how curved the roll is, stringer to rail: left = a flatter roll that lifts mostly out near the rails, middle = an even roll, right = more belly, rounding right off the stringer' : WIDTH_TIP;
+      q('.cwr').setAttribute('aria-label', roll ? 'Roll curve' : 'Concave width');
+      q('.cwv').textContent = roll ? (sv < -0.33 ? 'flatter' : sv > 0.33 ? 'belly' : 'even') : wv < -0.05 ? 'panels' : wv < 0.34 ? 'narrow' : wv > 0.66 ? 'wide' : 'medium';
       if (r.to) paintDeep(q, r, state.board?.params.bottom?.stretches?.find((S) => S.pos === r.pos && S.from === fromOf(r.from) && S.to.pos === r.to.pos), L);
       if (r.to) { q('.pos2').value = fracIn(showPos(r.to)); q('.from2').value = fromKey(r.to); }
     };
@@ -1338,7 +1349,7 @@ function syncHistory() {
 }
 
 const saveLocal = () => {
-  try { localStorage.setItem('surfboard.params', JSON.stringify(state.params)); } catch {}
+  try { localStorage.setItem('surfboard.params', JSON.stringify(state.params)); localStorage.setItem('surfboard.name', state.boardName || ''); } catch {}
   if (!hist.restoring) { clearTimeout(hist.timer); hist.timer = setTimeout(histCommit, 350); }
 };
 const loadLocal = () => { try { return JSON.parse(localStorage.getItem('surfboard.params')); } catch { return null; } };
@@ -1539,7 +1550,7 @@ const ring = new THREE.LineLoop(new THREE.BufferGeometry(),
   new THREE.LineBasicMaterial({ color: 0xb48cff, transparent: true, opacity: 0.95, depthTest: false }));
 ring.renderOrder = 5;
 ring.visible = false;
-const boardGroup = new THREE.Group().add(boardMesh, wireMesh, ribs, stringerGroup, ring, bayLights);   // turns over as one for "Bottom up"
+const boardGroup = new THREE.Group().add(boardMesh, wireMesh, ribs, stringerGroup, ring, bayLights);   // turns over as one for the Bottom view
 scene.add(boardGroup);
 let flipNow = 0;                                        // current turn-over angle, eased toward 0 or pi
 
@@ -1716,7 +1727,9 @@ function setView(name, animate = true) {
     deck: [0, 0.85 * d, 0.001],
     side: [0, 0.04 * d, 0.8 * d],
     tail: [-0.95 * d, 0.07 * d, 0.0],
+    nose: [0.95 * d, 0.07 * d, 0.0],
   };
+  views.bottom = views.deck;                           // the board is turned over (state.flip): its bottom faces up
   const target = new THREE.Vector3(0, cy, 0);
   if (!views[name]) name = 'threeq';
   const to = new THREE.Vector3(...views[name]).add(target);
@@ -2878,6 +2891,16 @@ function miniMap(v, ctx, data, xNow, live) {
     ctx.strokeStyle = sl.edited ? EDITED_COLOR : 'rgba(180,140,255,0.45)'; ctx.lineWidth = sl.edited ? 1.6 : 1;
     ctx.beginPath(); ctx.moveTo(X(sl.x), Y(-q)); ctx.lineTo(X(sl.x), Y(q)); ctx.stroke();
   }
+  v._mm = { x0, y0, mw, mh };
+  const cs = secSel();
+  if (cs && cs.e && data.params.section_pts) {        // how far the section being shaped blends along the board
+    const sp = data.params.section_pts.find((c) => Math.abs(c.x - cs.x) < 1e-6) || cs;
+    for (let i = 0; i < x.length; i += 2) {
+      const w = secWeight(data.params, sp, x[i]); if (w < 0.02) continue;
+      ctx.strokeStyle = `rgba(240,160,80,${(0.45 * w).toFixed(3)})`; ctx.lineWidth = Math.max(1, 2 * sc);
+      ctx.beginPath(); ctx.moveTo(X(x[i]), Y(-h[i])); ctx.lineTo(X(x[i]), Y(h[i])); ctx.stroke();
+    }
+  }
   const q = lerpAt(x, h, xNow);
   ctx.strokeStyle = SLICE_COLOR; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(X(xNow), Y(-q) + 3); ctx.lineTo(X(xNow), Y(q) - 3); ctx.stroke();
@@ -2898,7 +2921,24 @@ function miniMap(v, ctx, data, xNow, live) {
   };
 }
 
+/** The blend sliders of the section being shaped: under the mini map (or at the top right when not expanded). */
+function syncSecBlend(v, data) {
+  const box = $('#sec-blend'), c = secSel(), on = !!(c && c.e && state.params.section_pts);
+  box.hidden = !on;
+  if (!on) return;
+  const cv = $('#c-sections'), mm = state.focus === 'sections' ? v._mm : null;
+  box.style.top = `${cv.offsetTop + (mm ? mm.y0 + mm.mh + 16 : 30)}px`;
+  box.style.right = `${cv.offsetParent === box.offsetParent ? (cv.offsetParent.clientWidth - cv.offsetLeft - cv.clientWidth) + 8 : 8}px`;
+  box.style.width = `${Math.max(mm ? mm.mw : 0, 230)}px`;
+  for (const [k, id] of [['bn', 'nose'], ['bt', 'tail']]) {
+    const r = $(`#blend-${id}`), b = secBlend(data.params, c, k);
+    if (document.activeElement !== r) r.value = b;
+    r.style.setProperty('--pct', `${b * 100}%`);
+    $(`#blend-${id}-v`).textContent = b < 0.01 ? 'none' : b > 0.99 ? 'full' : `${Math.round(b * 100)}%`;
+  }
+}
 function drawSections(v, data) {
+  queueMicrotask(() => syncSecBlend(v, data));
   const k = sliceIndex(data), P = state.params;
   const W = data.stats.width_in, T = data.stats.thickness_in;
   if (k < 0) {                                         // rolling through: the section at the scrub position, on fixed axes
@@ -3264,6 +3304,11 @@ function wirePanels() {
     setTab(b.dataset.tab);
   });
   if (prefs.mtab) setTab(prefs.mtab);
+  for (const [k, id] of [['bn', 'nose'], ['bt', 'tail']]) {
+    const r = $(`#blend-${id}`);
+    r.addEventListener('input', () => { const c = secSel(); if (!c) return; c[k] = +r.value; schedule(); });
+    r.addEventListener('change', () => saveLocal());
+  }
   $('#slicebar').addEventListener('input', (e) => {
     if (e.target.id !== 'scrub') return;
     state.scrub = +e.target.value;
@@ -3697,7 +3742,8 @@ function wireUI() {
   wireFold();
   wireSplitters();
   wireLightPad();
-  document.querySelectorAll('#views button[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+  // Bottom turns the board over and looks down on it; every other view puts it deck up again
+  document.querySelectorAll('#views button[data-view]').forEach((b) => b.addEventListener('click', () => { state.flip = b.dataset.view === 'bottom'; setView(b.dataset.view); }));
   $('#t-wire').addEventListener('click', (e) => {
     state.wire = !state.wire; setWire();
   });
@@ -3705,7 +3751,6 @@ function wireUI() {
   $('#t-light').addEventListener('click', () => { prefs.bay = !prefs.bay; savePrefs(); setLighting(); });
   $('#t-bg').addEventListener('click', () => { prefs.blueBg = !prefs.blueBg; savePrefs(); setLighting(); });
   $('#t-fixed').addEventListener('click', () => { prefs.fixedLight = prefs.fixedLight === false; savePrefs(); setLighting(); });
-  $('#t-flip').addEventListener('click', (e) => { state.flip = !state.flip; e.currentTarget.classList.toggle('on', state.flip); });
   $('#btn-undo').addEventListener('click', () => histGo(-1));
   $('#btn-redo').addEventListener('click', () => histGo(1));
   document.addEventListener('keydown', (e) => {
@@ -3728,7 +3773,9 @@ function wireUI() {
   sel.addEventListener('change', () => {
     if (!sel.value) return;
     state.fitted = false;
+    state.boardName = sel.value;                        // a stock board goes by its name
     applyParams(state.schema.presets[sel.value]);
+    saveLocal();
   });
 
   wireBoards();
@@ -3742,13 +3789,13 @@ function wireUI() {
         try {
           setSectionAt(sectionAt);
           const { params, report: r } = importS3dx(text, buildBoard, sectionBase, { NOSE_TYPES, TAIL_TYPES }, { ...state.params, outline_pts: null, rocker_pts: null, deck_pts: null, pts_off: null });
-          applyParams(params); sel.value = ''; state.fitted = false;
+          state.boardName = r.name || f.name.replace(/\.s3dx$/i, ''); applyParams(params); sel.value = ''; state.fitted = false; saveLocal();
           toast(`Shape3D design${r.name ? ` "${r.name}"` : ''}: ${r.nose.replace(/_/g, ' ')} nose, ${r.tail.replace(/_/g, ' ')} tail, ${r.sections} cross sections, ${r.volume.toFixed(1)} L (the file says ${r.fileVolume.toFixed(1)} L). Fins are left out.`);
         } catch (err) { toast(`Could not read that Shape3D file (${err.message}).`); }
       }, 30);
       return;
     }
-    try { applyParams(JSON.parse(await f.text())); sel.value = ''; state.fitted = false; state.boardName = f.name.replace(/\.json$/i, ''); } catch (err) { toast('Could not read that design file.'); }
+    try { state.boardName = f.name.replace(/\.json$/i, ''); applyParams(JSON.parse(await f.text())); sel.value = ''; state.fitted = false; saveLocal(); } catch (err) { toast('Could not read that design file.'); }
   });
 
   const menu = $('#export-menu');
@@ -3896,7 +3943,7 @@ function renderLibrary() {
     r.className = 'row';
     r.innerHTML = '<b></b><button>Open</button>';
     r.querySelector('b').textContent = name;
-    r.querySelector('button').addEventListener('click', () => { loadBoard(state.schema.presets[name], null, name); closeLibrary(); });
+    r.querySelector('button').addEventListener('click', () => { loadBoard(state.schema.presets[name], name, name); closeLibrary(); });
     sam.appendChild(r);
   }
 }
@@ -3912,7 +3959,7 @@ function loadBoard(params, name, preset = null) {
   applyParams(params);
   state.boardName = name || null;
   $('#preset').value = preset || '';
-  histCommit();
+  saveLocal(); histCommit();
   closeStart();
 }
 const openLibrary = () => { renderLibrary(); $('#library').hidden = false; };
@@ -4100,6 +4147,7 @@ function init() {
   const saved = loadLocal();
   const first = Object.keys(state.schema.presets)[0];
   if (!saved) $('#preset').value = first;
+  try { state.boardName = saved ? localStorage.getItem('surfboard.name') || null : first; } catch { state.boardName = saved ? null : first; }
   applyParams(saved || state.schema.presets[first]);
   histCommit();                                         // the starting point for undo
   resize();
