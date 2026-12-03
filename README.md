@@ -473,11 +473,15 @@ looks down on its bottom, the others set it deck up again.
   the stringer out to the rail. Left is a flatter roll that lifts mostly out near the rails, the middle an even roll,
   right more belly, rounding right off the stringer. (A concave's slider is still its width.)
 - **Section blend.** While shaping a section (Sections graph, Edit here), two sliders under the mini map set how far
-  its shape blends toward the tail and toward the nose: all the way left it stays right around that section, all the
-  way right it carries to that end of the board. The mini map shades how far it reaches. Sections whose blends were
+  its shape blends toward the tail and toward the nose: the change fades smoothly from all of it at the section to
+  nothing, over 8" all the way left, or over the whole way to that end of the board all the way right. On a phone
+  they show with Sections expanded. The mini map shades how far it reaches. Sections whose blends were
   never touched keep the shape they had.
 - **Blank clearance.** The Blank list keeps at least 1/8" of foam all round the board: under the blank's deck, under
   the bottom, out to the blank's rail, and at both ends. Click any blank in the list to draw it on Plan and Profile.
+- **Phone graphs.** The graphs get more room under the 3D view, with their title and buttons on one short line. The
+  Profile graph's height is stretched to fill it on a phone (true scale left a 3" board a few pixels thick, piling
+  the points up), and a section's text no longer sits over the section.
 - **Phones.** The 3D view and the graphs stay at the top of the screen while the settings scroll under them, so a
   change shows as it is made. Plan, Profile and Sections are three tabs; the 3D view's buttons sit along its top on
   two small lines. Pinch a graph to zoom it (out to half its fitted size too). Expanding a view (⤢) fills the screen; held upright, the 3D board and the Plan and
