@@ -367,8 +367,6 @@ button:disabled { opacity: .35; cursor: default; }
 .lightpad .lamp { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--sand);
   border: 2px solid #0e1317; box-shadow: 0 0 8px rgba(232,200,114,.8); pointer-events: none; }
 .lightpad small { display: block; text-align: center; color: var(--muted); font-size: 10px; margin-top: 2px; }
-.seg button.flip { border-left: 1px solid var(--line); border-radius: 0 6px 6px 0; margin-left: 2px; }
-.seg button.flip.on { border-radius: 6px; }
 @media (max-width: 820px) { .lightpad { left: auto; top: auto; bottom: 8px; right: 8px; } }
 
 /* ---------- photo trace ---------- */
@@ -498,3 +496,11 @@ button:disabled { opacity: .35; cursor: default; }
 .blank-row .why { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
 .blank-row.on { border-color: rgb(232,196,104); background: rgba(232,196,104,0.08); }
 .blank-row.miss .why { color: var(--warm, #e8a868); }
+
+/* shaped section: how far its shape blends toward the nose and the tail (under the mini map) */
+.panel[data-panel="sections"] { position: relative; }
+.sec-blend { position: absolute; z-index: 3; display: grid; gap: 4px; padding: 6px 8px; background: rgba(14,19,23,0.86); border: 1px solid var(--line); border-radius: 6px; font: 11px "IBM Plex Mono", monospace; color: var(--muted); }
+.sec-blend[hidden] { display: none; }
+.sec-blend label { display: grid; grid-template-columns: 88px 1fr 34px; align-items: center; gap: 6px; }
+.sec-blend input { width: 100%; min-width: 60px; accent-color: #f0a050; }
+.sec-blend b { font-weight: 500; color: var(--sand, #e8d9b5); text-align: right; }

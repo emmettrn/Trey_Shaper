@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=59';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=60';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -1868,6 +1868,7 @@ function secGroups(p) {
     if (g.m.length === 1) return g.m[0];
     const n = g.m.length, avg = (f) => { const a = g.m.map(f), o = { u: a[0].u.map((_, i) => a.reduce((t, q) => t + q.u[i], 0) / n), v: a[0].v.map((_, i) => a.reduce((t, q) => t + q.v[i], 0) / n) }; return o; };
     const q = { x: g.m.reduce((t, c) => t + c.x, 0) / n, e: true, r: g.m[0].r, grp: g.m };
+    for (const k of ['bn', 'bt']) if (g.m.some((c) => c[k] !== undefined)) q[k] = g.m.reduce((t, c) => t + secBlend(p, c, k), 0) / n;
     SEC_EDIT.set(q, { P: avg((c) => secEdit(c).P), P0: avg((c) => secEdit(c).P0), d: avg((c) => secEdit(c).d) });
     const F = g.m.map(secFine), U = new Float64Array(K), V = new Float64Array(K);
     for (let k = 0; k < K; k++) { U[k] = F.reduce((t, f) => t + f[0][k], 0) / n; V[k] = F.reduce((t, f) => t + f[1][k], 0) / n; }
@@ -1876,6 +1877,22 @@ function secGroups(p) {
   });
   p._secG = G; p._secGSrc = p.section_pts;
   return G;
+}
+/** How far a shaped section's change blends toward the nose (k = 'bn') or the tail ('bt'): 0 = only right around it
+ *  (eased out over 6"), 1 = all the way to that end. Unset: about what the board did before the blend sliders (all the
+ *  way to the tip it is nearest, and eased out within two feet the other way). */
+export function secBlend(p, c, k) {
+  if (c[k] !== undefined && c[k] !== null) return c[k];
+  const L = p.length, xw = L / 2 + (p.wide_point_offset || 0), end = k === 'bn' ? L - c.x : c.x;
+  const E = (p.section_pts || []).filter((q) => q.e), outer = k === 'bn' ? E.every((q) => q.x <= c.x + 1e-6) && c.x >= xw : E.every((q) => q.x >= c.x - 1e-6) && c.x <= xw;
+  return outer ? 1 : clip(9 / Math.max(end, 1e-6), 0, 1);
+}
+const SEC_EASE = 6;
+/** How much of a shaped section's change is at xi, 1 at the section, by its blend toward that end. */
+export function secWeight(p, c, xi) {
+  const L = p.length, nose = xi >= c.x, end = nose ? L - c.x : c.x, dist = Math.abs(xi - c.x), b = secBlend(p, c, nose ? 'bn' : 'bt');
+  const P = b * end, E = Math.max(Math.min(SEC_EASE, end - P), 1e-3);
+  return 1 - smoother(clip((dist - P) / E, 0, 1));
 }
 function secAddEdits(p, xi, hi, yi, zbi, tt, Y, Z) {
   const E = secGroups(p);
@@ -1899,7 +1916,16 @@ function secAddEdits(p, xi, hi, yi, zbi, tt, Y, Z) {
     const e0 = 2 * NC, eu = D.u[e0 - 1] + C.u[e0 - 1] - (C.u[e0] + D.u[e0]), ev = D.v[e0 - 1] + C.v[e0 - 1] - (C.v[e0] + D.v[e0]);
     for (let j = 0; j < NC; j++) { const f = smoother(j / (NC - 1)); D.u[NC + j] -= eu * f; D.v[NC + j] -= ev * f; }
   };
-  if (xi <= E[0].x && E[0].x <= xw) tip(E[0]);
+  if ((p.section_pts || []).some((c) => c.e && (c.bn !== undefined || c.bt !== undefined))) {
+    // with the blend sliders: each section's change reaches as far toward the nose and the tail as it is set to; where
+    // two reach over each other they share (an average, weighted by how fully each is there)
+    const ws = E.map((c) => secWeight(p, c, xi)), S = ws.reduce((t, w) => t + w, 0);
+    if (S < 1e-9) return;
+    const nrm = Math.max(S, 1);
+    D = { u: new Array(N).fill(0), v: new Array(N).fill(0) };
+    E.forEach((c, j) => { const wj = ws[j] / nrm; if (wj < 1e-9) return; const d = secEdit(c).d; for (let k = 0; k < N; k++) { D.u[k] += wj * d.u[k]; D.v[k] += wj * d.v[k]; } om.push([c, wj]); });
+    lam = Math.min(S, 1);
+  } else if (xi <= E[0].x && E[0].x <= xw) tip(E[0]);
   else if (xi >= E[E.length - 1].x && E[E.length - 1].x >= xw) tip(E[E.length - 1]);
   else {
     // away from its tip a shaped section's change eases out within SEC_REACH inches (not all the way down the board),
@@ -1946,7 +1972,9 @@ function secAddEdits(p, xi, hi, yi, zbi, tt, Y, Z) {
 }
 function cleanSecPts(sp) {
   if (!Array.isArray(sp) || !sp.length) return null;
+  const bl = (v) => (v !== undefined && v !== null && Number.isFinite(+v) ? clip(+v, 0, 1) : null);
   const q = sp.filter((c) => c && Number.isFinite(+c.x) && Array.isArray(c.pts)).map((c) => ({ x: +c.x, ...(c.e ? { e: true } : {}), ...(c.u ? { u: true } : {}),
+    ...(bl(c.bn) !== null ? { bn: bl(c.bn) } : {}), ...(bl(c.bt) !== null ? { bt: bl(c.bt) } : {}),
     pts: c.pts.map(cleanSecPt), ...(c.r && Array.isArray(c.r.u) && c.r.u.length === 3 * NC ? { r: { u: c.r.u.map(Number), v: c.r.v.map(Number) } } : {}),
     ...(c.s && Array.isArray(c.s.u) && c.s.u.length === 3 * NC ? { s: { u: c.s.u.map(Number), v: c.s.v.map(Number) } } : {}) }))
     .sort((a, b) => a.x - b.x);
@@ -2205,7 +2233,17 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   const cwv = clip(sh.cw ?? p.concave_width ?? 0.5, -1, 1), cq = 1 + 5 * Math.max(cwv, 0) ** 2.32;
   const fW = 1 + 0.75 * Math.min(cwv, 0), lW = smoother(clip(-cwv / 0.4, 0, 1));
   const sMin1 = (u) => { const k = 0.15; return u < 1 - k ? u : u > 1 + k ? 1 : u - (u - 1 + k) ** 2 / (4 * k); };
+  // a roll (con < 0) always runs smooth from the stringer out to the rail, never into panels or a vee: its width setting
+  // is how curved it is. 0.5 (the default) is an even roll (eta^2); lower flattens the middle and saves the lift for out
+  // near the rails (eta^3.5 at -1), higher is a fuller belly that starts rounding right off the stringer
+  const rc = cwv < 0.5 ? (cwv - 0.5) / 1.5 : (cwv - 0.5) / 0.5, eB = 0.3, nB = Math.sqrt(1 + eB * eB) - eB;
+  const gRoll = (eta) => {
+    const g2 = eta * eta;
+    if (rc <= 0) return g2 + -rc * (eta ** 3.5 - g2);
+    return g2 + rc * ((Math.sqrt(eta * eta + eB * eB) - eB) / nB - g2);
+  };
   const gW = (eta) => {
+    if (con < 0) return gRoll(eta);
     if (cwv >= 0) return eta ** cq;
     const u = eta / fW, S = u < 1 ? u * u * (3 - 2 * u) : 1;
     return (1 - lW) * sMin1(u) + lW * S;

@@ -438,8 +438,9 @@ stringer). Click a line to add more. A new nose or tail redraws just that end, w
 
 ## 3D view
 
-The board turns freely all the way around (end over end, past straight above and below), also
-with **Bottom up**. The view buttons set it upright again.
+The board turns freely all the way around (end over end, past straight above and below). The
+view buttons are **3/4, Top, Bottom, Side, Nose** and **Tail**: Bottom turns the board over and
+looks down on its bottom, the others set it deck up again.
 
 ## Sections, light and layout
 
@@ -455,7 +456,7 @@ with **Bottom up**. The view buttons set it upright again.
 - **Fixed light.** With Bay lights and Fixed light on, the **Light** pad in the corner of the 3D
   view moves the lamp: drag the dot (the rim is side-on and raking, the middle lights the board
   straight on). The ball shows how the light falls. Double-click the pad to reset it.
-- **Bottom up** sits with 3/4, Top, Side and Tail, and turns the board over.
+- **Bottom** sits next to Top and turns the board over; **Nose** looks down the board from the nose.
 - **Resizing.** Drag the dividers between the sidebar and the views, between the 3D view and the
   graphs, and between the graphs. Double-click a divider to put it back. The layout is
   remembered. On phones the views stack, so there are no dividers.
@@ -468,6 +469,15 @@ with **Bottom up**. The view buttons set it upright again.
   drawn dashed on the Plan and Profile graphs. Filter by foam (PU / EPS).
 - **Move (✥)** in the 3D view: drags slide the board across the screen instead of turning it, to look at the nose or
   tail up close without losing the angle.
+- **Roll curve.** A roll's slider in the Bottom list is its **curve**, not a width: the roll always runs smooth from
+  the stringer out to the rail. Left is a flatter roll that lifts mostly out near the rails, the middle an even roll,
+  right more belly, rounding right off the stringer. (A concave's slider is still its width.)
+- **Section blend.** While shaping a section (Sections graph, Edit here), two sliders under the mini map set how far
+  its shape blends toward the tail and toward the nose: all the way left it stays right around that section, all the
+  way right it carries to that end of the board. The mini map shades how far it reaches. Sections whose blends were
+  never touched keep the shape they had.
+- **Blank clearance.** The Blank list keeps at least 1/8" of foam all round the board: under the blank's deck, under
+  the bottom, out to the blank's rail, and at both ends. Click any blank in the list to draw it on Plan and Profile.
 - **Phones.** The 3D view and the graphs stay at the top of the screen while the settings scroll under them, so a
   change shows as it is made. Plan, Profile and Sections are three tabs; the 3D view's buttons sit along its top on
   two small lines. Pinch a graph to zoom it (out to half its fitted size too). Expanding a view (⤢) fills the screen; held upright, the 3D board and the Plan and
