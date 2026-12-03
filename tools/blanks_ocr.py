@@ -1,5 +1,6 @@
-# Reads the US Blanks catalog charts (step 1 of 2). Usage: python tools/blanks_ocr.py catalog.pdf raw.json
-# Needs pdftoppm, pdftotext and tesseract. Then run tools/blanks_from_catalog.py raw.json blanks.json.
+# Reads the US Blanks catalog charts (step 1 of 2). Run in a folder holding the catalog as cat.pdf: python blanks_ocr.py
+# (or with page numbers to redo just those). Needs pdftoppm, pdftotext and tesseract. Writes raw.json; then run
+# blanks_from_catalog.py raw.json blanks.json.
 import re, json, subprocess, sys, os
 from PIL import Image
 import pytesseract
@@ -14,19 +15,19 @@ def ftin(s):
     if m.group(3): v += int(m.group(3)) / int(m.group(4))
     return v
 def cmval(block, key):
-    m = re.search(key + r'[^\(]*\(([\d.]+)\s*cm\)', block)
+    m = re.search(key + r'[^\(]*\(([\d.]+)\s*cm\)', block, re.I)
     return round(float(m.group(1)) / 2.54, 4) if m else None
 out = []
 for i, p in enumerate(txt):
     pn = i + 1
-    if 'OVERALL BOTTOM LENGTH' not in p or (pages and pn not in pages): continue
-    head = ' '.join(p.split())
+    if 'OVERALL BOTTOM LENGTH' not in p.upper() or (pages and pn not in pages): continue
+    raw_head = ' '.join(p.split()); head = raw_head.upper()   # a few pages print their labels in mixed case
     title = re.search(r"([A-Z/ ]+?)\s+(\d’\d+”[A-Z]*(?: ?[A-Z]+)?)\s", head)
     rec = {'page': pn,
            'bottom_len': cmval(head, 'OVERALL BOTTOM LENGTH'), 'deck_len': cmval(head, 'TIP-TO-TIP DECK LENGTH'),
            'max_width': cmval(head, 'MAX WIDTH'), 'max_thick': cmval(head, 'MAX THICKNESS')}
     m = re.search(r'\((\d+(?:\.\d+)?)[\d.]*\s*L\)', head); rec['litres'] = float(m.group(1)) if m else None
-    m = re.search(r'catalog/([^\s]+)', head); rec['url'] = 'USBlanks.com/catalog/' + m.group(1) if m else None
+    m = re.search(r'catalog/([^\s]+)', raw_head); rec['url'] = 'USBlanks.com/catalog/' + m.group(1) if m else None
     m = re.search(r'NATURAL ROCKER\s*([\d /]+)”N\s*([\d /]+)”T', head); rec['nat_rocker'] = m.groups() if m else None
     rec['head'] = head[:160]
     # OCR the chart
