@@ -462,7 +462,9 @@ with **Bottom up**. The view buttons set it upright again.
 - **Phones.** The 3D view and the graphs stay at the top of the screen while the settings scroll under them, so a
   change shows as it is made. Plan, Profile and Sections are three tabs; the 3D view's buttons sit along its top on
   two small lines. Pinch a graph to zoom it (out to half its fitted size too). Expanding a view (⤢) fills the screen; held upright, the 3D board and the Plan and
-  Profile graphs stand on their nose so they are as big as they can be.
+  Profile graphs stand on their nose so they are as big as they can be (the 3D board stays the right way up, so it
+  turns the same as anywhere else). Folding a graph (▾) folds all three into their tabs so the 3D view gets the room;
+  tap a tab to open them again. The 3D view's options (lights, skeleton, stringer, 3D fold) open from ☀.
 
 ## Layout
 

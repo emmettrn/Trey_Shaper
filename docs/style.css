@@ -126,6 +126,9 @@ input[type=range]:disabled { opacity: .35; }
 .readout b { font-size: 19px; font-weight: 500; }
 .readout small { color: var(--muted); margin-right: 10px; }
 .readout span { color: #b9c6ce; font-size: 13px; }
+.readout .bname { color: var(--text); font-family: var(--sans, inherit); font-weight: 600; font-size: 14px; margin-right: 10px; max-width: 30ch; overflow: hidden; text-overflow: ellipsis; }
+.readout .bname:empty { display: none; }
+.viewbar .mob { display: none; }
 .viewport > .warnings { position: absolute; left: 14px; top: 14px; max-width: 46%; pointer-events: none; margin: 0; }
 .viewport.bay { background: radial-gradient(ellipse at 50% 40%, #12171b 0%, #06080a 75%); }
 .viewport.blue { background: radial-gradient(ellipse at 50% 40%, #cfe4f0 0%, #9fc3d8 80%); }   /* a shaping bay's light blue walls */
@@ -250,7 +253,7 @@ input[type=range]:disabled { opacity: .35; }
   .preset select { max-width: 52vw; }
   .layout { display: flex; flex-direction: column; height: auto; }
   /* the view stays put at the top while the settings scroll underneath it, so a change shows as it is made */
-  .stage { order: -1; position: sticky; top: 0; z-index: 20; height: 56svh; grid-template-rows: 1fr 160px; background: var(--bg);
+  .stage { order: -1; position: sticky; top: 0; z-index: 20; height: 66svh; grid-template-rows: 1fr 150px; background: var(--bg);
     border-bottom: 1px solid var(--line); box-shadow: 0 6px 14px rgba(0,0,0,.35); }
   /* expanded: the one view takes the whole screen (the Plan and Profile graphs, and the 3D board, stand on their nose) */
   .stage[data-focus]:not([data-focus=""]) { position: fixed; inset: 0; height: 100svh; z-index: 60; padding-top: var(--safe-t); }
@@ -266,14 +269,21 @@ input[type=range]:disabled { opacity: .35; }
   .panels[data-tab="profile"] .panel:not([data-panel="profile"]),
   .panels[data-tab="sections"] .panel:not([data-panel="sections"]) { display: none; }
   .stage[data-focus]:not([data-focus=""]) .mtabs { display: none; }
-  /* the 3D view's buttons: the views along the top, the lights on one small line under them */
+  /* the 3D view's buttons: one small line of views along the top; the lights and display options open from ☀ */
+  .viewbar .mob { display: inline-flex; }
+  .viewbar:not(.open) .seg + .seg { display: none; }
+  .viewbar #views { background: rgba(10, 14, 18, .55); }
+  .hint { display: none; }
+  /* a graph folded away on a phone folds the graphs into their tabs: the 3D view gets the room */
+  .stage[data-gfold="1"]:not([data-focus]), .stage[data-gfold="1"][data-focus=""] { grid-template-rows: 1fr auto; }
+  .stage[data-gfold="1"] .panel { display: none !important; }
   .viewbar { top: 6px; bottom: auto; right: 6px; left: 6px; flex-direction: column; align-items: stretch; gap: 4px; max-width: none; }
   .viewbar .seg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .viewbar .seg::-webkit-scrollbar { display: none; }
   .viewbar .seg + .seg { align-self: flex-start; max-width: 100%; }
   .viewbar .seg + .seg button { font-size: 10.5px; padding: 2px 6px; min-height: 24px; white-space: nowrap; }
   .viewbar .seg + .seg #bay-gain { width: 46px; flex: none; height: 24px; }
-  .viewbar #views button { padding: 4px 8px; min-height: 28px; font-size: 12px; }
+  .viewbar #views button { padding: 3px 7px; min-height: 26px; font-size: 11.5px; }
 
   .readout { margin: 0; order: 3; }
   .tools button[data-act="in"] { display: none; }
