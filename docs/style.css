@@ -486,3 +486,15 @@ button:disabled { opacity: .35; cursor: default; }
 .lib-list .row button { font: inherit; background: none; border: 1px solid var(--line); color: inherit; border-radius: 6px; padding: 2px 10px; cursor: pointer; }
 .lib-list .empty { color: var(--muted); font-size: 13px; }
 .start-home[hidden], .start-form[hidden] { display: none; }
+/* Blank fitting */
+.blank-foam { display: flex; gap: 8px; align-items: center; margin: 6px 0; color: var(--muted); }
+.blank-out { display: flex; flex-direction: column; gap: 6px; }
+.blank-head { font-weight: 600; margin-top: 4px; }
+.blank-head.miss { color: var(--warm, #e8a868); }
+.blank-row { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; text-align: left; padding: 7px 9px; border-radius: 8px; }
+.blank-row b { font-size: 14px; }
+.blank-row .kind { color: var(--muted); font-size: 12px; align-self: center; }
+.blank-row small { grid-column: 1 / -1; color: #b9c6ce; font-family: var(--mono); font-size: 12px; }
+.blank-row .why { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+.blank-row.on { border-color: rgb(232,196,104); background: rgba(232,196,104,0.08); }
+.blank-row.miss .why { color: var(--warm, #e8a868); }

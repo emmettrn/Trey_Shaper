@@ -322,7 +322,7 @@ const TEMPLATE = `<?xml version="1.0" encoding="iso-8859-1"?>
 			<DisplayPlanCartoucheAR>0	</DisplayPlanCartoucheAR>
 			<DisplayPlanComments>0	</DisplayPlanComments>
 			<DisplayPlanCG>1	</DisplayPlanCG>
-			<DisplayPlanLengthDevProj>1	</DisplayPlanLengthDevProj>
+			<DisplayPlanLengthDevProj>0	</DisplayPlanLengthDevProj>
 			<DisplayPlanMeasMethod>1	</DisplayPlanMeasMethod>
 		</OptionsPlan>	</OptionsPlan_0>
 		<Number_of_slices>{Number_of_slices}</Number_of_slices>
