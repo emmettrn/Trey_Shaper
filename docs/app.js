@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=58';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=58';
-import { importS3dx, setSectionAt } from './s3dx.js?v=58';
-import { exportS3dx } from './s3dxout.js?v=58';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=58';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline } from './geometry.js?v=59';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=59';
+import { importS3dx, setSectionAt } from './s3dx.js?v=59';
+import { exportS3dx } from './s3dxout.js?v=59';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=59';
+import { fitBlanks, blankInBoard } from './blanks.js?v=59';
+import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=59';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -93,7 +95,55 @@ function buildControls() {
     }
     if (g.name === 'Foil') det.querySelector('.fields').appendChild(buildDeckBox());
     root.appendChild(det);
+    if (g.name === 'Bottom') root.appendChild(buildBlankGroup());
   });
+}
+
+/* =========================================================================
+   Blank: which catalog blanks this board can be cut out of (blanks.js does the fitting)
+   ========================================================================= */
+function buildBlankGroup() {
+  const det = document.createElement('details');
+  det.className = 'group'; det.id = 'blank-group';
+  det.innerHTML = `<summary>Blank</summary><div class="fields">
+    <div class="help">The board is laid in each blank with its deck as close to the blank's deck as it goes, slid and tipped
+      to leave the most foam under the bottom. Blanks it fits come first, the closest fit (least foam to spare) at the top.
+      From the ${BLANKS_SOURCE}, natural rockers.</div>
+    <label class="blank-foam">Foam <select id="blank-foam"><option value="all">All</option><option value="PU">PU</option><option value="EPS">EPS</option></select></label>
+    <div id="blank-out" class="blank-out"></div></div>`;
+  det.querySelector('#blank-foam').value = prefs.blankFoam || 'all';
+  det.querySelector('#blank-foam').addEventListener('change', (e) => { prefs.blankFoam = e.target.value; savePrefs(); updateBlanks(true); });
+  det.addEventListener('toggle', () => { if (!det.open) { state.blankShow = null; drawPanels(); } updateBlanks(true); });
+  det.querySelector('#blank-out').addEventListener('click', (e) => {
+    const r = e.target.closest('[data-blank]'); if (!r) return;
+    state.blankPick = r.dataset.blank; updateBlanks(true);
+  });
+  return det;
+}
+let blankKey = '';
+function updateBlanks(force = false) {
+  const det = $('#blank-group'); if (!det || !det.open || !state.board) return;
+  const key = `${state.board.volume_l}|${state.board.params.length}|${prefs.blankFoam || 'all'}|${state.blankPick || ''}`;
+  if (!force && key === blankKey) return;
+  blankKey = key;
+  const res = fitBlanks(state.board, BLANKS, { foam: prefs.blankFoam || 'all' }), L = state.board.params.length;
+  const fits = res.filter((r) => r.fits), show = fits.length ? fits.slice(0, 8) : res.slice(0, 5);
+  let pick = res.find((r) => r.blank.name + r.blank.foam === state.blankPick) || show[0];
+  state.blankShow = pick ? { ...pick, line: blankInBoard(pick.blank, pick, L) } : null;
+  const fromNose = (v) => `${fracIn(Math.max(0, v))}″ from the nose`;
+  const row = (r) => {
+    const b = r.blank, on = pick && r === pick;
+    const why = r.why === 'length' ? `${fracIn(r.short)}″ too short`
+      : r.fits ? `${r.spare != null ? r.spare.toFixed(1) + ' L to spare · ' : ''}${fracIn(r.under)}″ under the bottom at its tightest (${fromNose(r.underAt)})`
+      : r.under < r.side ? `bottom comes through by ${fracIn(-r.under)}″ ${fromNose(r.underAt)}` : `outline is ${fracIn(-r.side)}″ wider than the blank ${fromNose(r.sideAt)}`;
+    const place = r.why === 'length' ? '' : ` · nose ${fracIn(r.s)}″ in from the blank's nose${Math.abs(r.tilt) > 1e-6 ? `, ${r.tilt > 0 ? 'nose' : 'tail'} tipped down ${Math.abs(r.tilt * 180 / Math.PI).toFixed(2)}°` : ''}`;
+    return `<button type="button" class="blank-row${on ? ' on' : ''}${r.fits ? '' : ' miss'}" data-blank="${b.name + b.foam}">
+      <b>${b.name}</b> <span class="kind">${b.kind} · ${b.foam}</span><small>${ftin(b.len)} × ${fracIn(b.width)}″ × ${fracIn(b.thick)}″${b.litres ? ' · ' + b.litres + ' L' : ''}</small>
+      <span class="why">${why}${place}</span></button>`;
+  };
+  $('#blank-out').innerHTML = (fits.length ? `<div class="blank-head">Fits in ${fits.length} blank${fits.length > 1 ? 's' : ''}:</div>` : `<div class="blank-head miss">No blank in the catalog fits as it is. The nearest:</div>`)
+    + show.map(row).join('') + `<div class="help">The picked blank is drawn dashed on the Plan and Profile graphs.</div>`;
+  drawPanels();
 }
 
 /* Measurement table: stations x width / rocker / thickness. Its cells edit the same
@@ -2462,8 +2512,14 @@ function drawSecPts(v, ctx, data, s) {
 function drawPlan(v, data) {
   const { x, h, yin } = data.curves.outline, p = data.params, P = state.params;
   const L = p.length, W = data.stats.width_in;
-  const ctx = v.begin([0, L, -W / 2 - 1.5, W / 2 + 1.5]);
+  const bl = state.blankShow?.line, bw = bl ? Math.max(...bl.half) : 0;
+  const ctx = v.begin([Math.min(0, ...(bl ? bl.x : [0])), Math.max(L, ...(bl ? bl.x : [L])), -Math.max(W / 2, bw) - 1.5, Math.max(W / 2, bw) + 1.5]);
   if (state.photo && state.photoOn) drawPhoto(v, ctx, state.photo, 0.32);
+  if (bl) {                                               // the picked blank's outline, where the board sits in it
+    ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = 'rgba(232,196,104,0.85)'; ctx.lineWidth = 1.3;
+    v.path(ctx, [...bl.x, ...[...bl.x].reverse()], [...bl.half, ...[...bl.half].reverse().map((q) => -q)], true); ctx.stroke();
+    ctx.restore();
+  }
 
   ctx.strokeStyle = COLORS.line; ctx.lineWidth = 1;
   for (let gx = 0; gx <= L; gx += 12) { ctx.beginPath(); ctx.moveTo(v.X(gx), v.Y(-W / 2)); ctx.lineTo(v.X(gx), v.Y(W / 2)); ctx.stroke(); }
@@ -2640,7 +2696,15 @@ function drawPlan(v, data) {
 function drawProfile(v, data) {
   const { x, bottom, deck } = data.curves.rocker, p = data.params, P = state.params, sc = data.thickness_scale;
   const L = p.length;
-  const ctx = v.begin([0, L, Math.min(0, ...bottom) - 0.5, Math.max(...deck) + 0.7], prefs.vexProfile);
+  const bl = state.blankShow?.line;
+  const ctx = v.begin([0, L, Math.min(0, ...bottom, ...(bl ? bl.bottom : [])) - 0.5, Math.max(...deck, ...(bl ? bl.deck : [])) + 0.7], prefs.vexProfile);
+  if (bl) {                                               // the picked blank, where the board sits in it
+    ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = 'rgba(232,196,104,0.85)'; ctx.lineWidth = 1.3;
+    v.path(ctx, bl.x, bl.deck); ctx.stroke(); v.path(ctx, bl.x, bl.bottom); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(v.X(bl.x[0]), v.Y(bl.bottom[0])); ctx.lineTo(v.X(bl.x[0]), v.Y(bl.deck[0]));
+    ctx.moveTo(v.X(bl.x[bl.x.length - 1]), v.Y(bl.bottom[bl.x.length - 1])); ctx.lineTo(v.X(bl.x[bl.x.length - 1]), v.Y(bl.deck[bl.x.length - 1])); ctx.stroke();
+    ctx.restore();
+  }
 
   ctx.strokeStyle = COLORS.line; ctx.setLineDash([3, 4]);
   ctx.beginPath(); ctx.moveTo(v.X(0), v.Y(0)); ctx.lineTo(v.X(L), v.Y(0)); ctx.stroke(); ctx.setLineDash([]);
@@ -3296,6 +3360,7 @@ function render(data) {
   syncTools();
   bottomUI.rows?.querySelectorAll('.brow').forEach((el) => { if (!el.contains(document.activeElement)) el._paint?.(); });
   syncClearButtons();
+  updateBlanks();
   showRing(data, false);
   const s = data.stats;
   $('#s-vol').textContent = s.volume_l.toFixed(2);
@@ -4015,6 +4080,13 @@ function wireFold() {
   }
   $('#t-fold').addEventListener('click', () => { (prefs.fold || (prefs.fold = {})).view = true; savePrefs(); applyFold(); });
   $('#t-unfold').addEventListener('click', () => { prefs.fold.view = false; savePrefs(); applyFold(); });
+  // ✥ move: a drag (or one finger) slides the board instead of turning it; pinch / scroll still zooms
+  $('#t-pan').addEventListener('click', () => {
+    const on = !$('#t-pan').classList.contains('on');
+    $('#t-pan').classList.toggle('on', on);
+    controls.mouseButtons.LEFT = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    controls.touches.ONE = on ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+  });
   $('#t-more').addEventListener('click', () => { $('.viewbar').classList.toggle('open'); $('#t-more').classList.toggle('on', $('.viewbar').classList.contains('open')); });
   $('#t-max2').addEventListener('click', () => $('#t-max').click());
   applyMobileFold();

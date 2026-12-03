@@ -459,6 +459,15 @@ with **Bottom up**. The view buttons set it upright again.
 - **Resizing.** Drag the dividers between the sidebar and the views, between the 3D view and the
   graphs, and between the graphs. Double-click a divider to put it back. The layout is
   remembered. On phones the views stack, so there are no dividers.
+- **Blank.** Under Bottom, the Blank section finds the US Blanks blanks (from their September 2026 catalog's charts:
+  rocker, thickness and width at each charted station, natural rockers) that the board can be cut out of. The board
+  is laid in each blank with its deck as close to the blank's deck as it goes (the skin side), slid along it and
+  tipped up to 1.5° to leave the most foam under the bottom; it fits when its bottom stays above the blank's bottom
+  and its outline inside the blank's at every station. Blanks it fits are listed closest fit first (least foam to
+  spare), with the tightest spot and where the nose sits; with none, the nearest misses and why. The picked blank is
+  drawn dashed on the Plan and Profile graphs. Filter by foam (PU / EPS).
+- **Move (✥)** in the 3D view: drags slide the board across the screen instead of turning it, to look at the nose or
+  tail up close without losing the angle.
 - **Phones.** The 3D view and the graphs stay at the top of the screen while the settings scroll under them, so a
   change shows as it is made. Plan, Profile and Sections are three tabs; the 3D view's buttons sit along its top on
   two small lines. Pinch a graph to zoom it (out to half its fitted size too). Expanding a view (⤢) fills the screen; held upright, the 3D board and the Plan and
