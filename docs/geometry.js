@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=60';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=61';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -1878,21 +1878,23 @@ function secGroups(p) {
   p._secG = G; p._secGSrc = p.section_pts;
   return G;
 }
-/** How far a shaped section's change blends toward the nose (k = 'bn') or the tail ('bt'): 0 = only right around it
- *  (eased out over 6"), 1 = all the way to that end. Unset: about what the board did before the blend sliders (all the
- *  way to the tip it is nearest, and eased out within two feet the other way). */
+/** How far a shaped section's change blends toward the nose (k = 'bn') or the tail ('bt'): the length it fades over,
+ *  0 = a short fade (8") right around it, 1 = a long, even fade that only reaches nothing at that end. Unset: about
+ *  what the board did before the blend sliders (held all the way to the tip it is nearest, faded within two feet the
+ *  other way). */
 export function secBlend(p, c, k) {
   if (c[k] !== undefined && c[k] !== null) return c[k];
   const L = p.length, xw = L / 2 + (p.wide_point_offset || 0), end = k === 'bn' ? L - c.x : c.x;
   const E = (p.section_pts || []).filter((q) => q.e), outer = k === 'bn' ? E.every((q) => q.x <= c.x + 1e-6) && c.x >= xw : E.every((q) => q.x >= c.x - 1e-6) && c.x <= xw;
-  return outer ? 1 : clip(9 / Math.max(end, 1e-6), 0, 1);
+  return outer ? 1 : clip((24 - SEC_EASE) / Math.max(end - SEC_EASE, 1e-6), 0, 1);
 }
-const SEC_EASE = 6;
-/** How much of a shaped section's change is at xi, 1 at the section, by its blend toward that end. */
+const SEC_EASE = 8;
+/** How much of a shaped section's change is at xi: all of it at the section, fading smoothly (no corner at either
+ *  end of the fade) to nothing over its blend length toward that end. */
 export function secWeight(p, c, xi) {
   const L = p.length, nose = xi >= c.x, end = nose ? L - c.x : c.x, dist = Math.abs(xi - c.x), b = secBlend(p, c, nose ? 'bn' : 'bt');
-  const P = b * end, E = Math.max(Math.min(SEC_EASE, end - P), 1e-3);
-  return 1 - smoother(clip((dist - P) / E, 0, 1));
+  const R = Math.max(SEC_EASE + b * (end - SEC_EASE), 1e-3);
+  return 1 - smoother(clip(dist / R, 0, 1));
 }
 function secAddEdits(p, xi, hi, yi, zbi, tt, Y, Z) {
   const E = secGroups(p);

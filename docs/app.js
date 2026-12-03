@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight } from './geometry.js?v=60';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=60';
-import { importS3dx, setSectionAt } from './s3dx.js?v=60';
-import { exportS3dx } from './s3dxout.js?v=60';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=60';
-import { fitBlanks, blankInBoard } from './blanks.js?v=60';
-import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=60';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight } from './geometry.js?v=61';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=61';
+import { importS3dx, setSectionAt } from './s3dx.js?v=61';
+import { exportS3dx } from './s3dxout.js?v=61';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=61';
+import { fitBlanks, blankInBoard } from './blanks.js?v=61';
+import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=61';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -2027,7 +2027,7 @@ const dropFrom = (list, item) => { const i = list.indexOf(item); if (i >= 0) lis
 const sliceIndex = (board) => (state.sel === null ? -1 : board.params.slices.findIndex((s) => s.id === state.sel));
 const tip = (v, ctx, msg) => {
   if (!prefs.edit) msg = 'looking · turn on Edit points to reshape';
-  if (v.w > 300) v.text(ctx, COARSE ? msg.replace(/click/g, 'tap') : msg, v.w / 2, v.h - 6, 'rgba(132,148,159,.8)', 'center');
+  if (v.w > 300 && v.h > 220 && !v.rot) v.text(ctx, COARSE ? msg.replace(/click/g, 'tap') : msg, v.w / 2, v.h - 6, 'rgba(132,148,159,.8)', 'center');
 };
 let hinted = 0;
 function hintEdit() {
@@ -2710,7 +2710,8 @@ function drawProfile(v, data) {
   const { x, bottom, deck } = data.curves.rocker, p = data.params, P = state.params, sc = data.thickness_scale;
   const L = p.length;
   const bl = state.blankShow?.line;
-  const ctx = v.begin([0, L, Math.min(0, ...bottom, ...(bl ? bl.bottom : [])) - 0.5, Math.max(...deck, ...(bl ? bl.deck : [])) + 0.7], prefs.vexProfile);
+  const ext = [0, L, Math.min(0, ...bottom, ...(bl ? bl.bottom : [])) - 0.5, Math.max(...deck, ...(bl ? bl.deck : [])) + 0.7];
+  const ctx = v.begin(ext, profileVex(v, ext));
   if (bl) {                                               // the picked blank, where the board sits in it
     ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = 'rgba(232,196,104,0.85)'; ctx.lineWidth = 1.3;
     v.path(ctx, bl.x, bl.deck); ctx.stroke(); v.path(ctx, bl.x, bl.bottom); ctx.stroke();
@@ -2923,7 +2924,8 @@ function miniMap(v, ctx, data, xNow, live) {
 
 /** The blend sliders of the section being shaped: under the mini map (or at the top right when not expanded). */
 function syncSecBlend(v, data) {
-  const box = $('#sec-blend'), c = secSel(), on = !!(c && c.e && state.params.section_pts);
+  // on a phone the graph tab is too short for them over the section: they show with Sections expanded
+  const box = $('#sec-blend'), c = secSel(), on = !!(c && c.e && state.params.section_pts) && !(NARROW.matches && state.focus !== 'sections');
   box.hidden = !on;
   if (!on) return;
   const cv = $('#c-sections'), mm = state.focus === 'sections' ? v._mm : null;
@@ -2937,13 +2939,15 @@ function syncSecBlend(v, data) {
     $(`#blend-${id}-v`).textContent = b < 0.01 ? 'none' : b > 0.99 ? 'full' : `${Math.round(b * 100)}%`;
   }
 }
+/** Room round a section: on a short graph (a phone's tab) enough at the top that its two lines of text sit clear of it. */
+const secPad = (v, base = 16) => (v.c.getBoundingClientRect().height < 320 ? 34 : base);
 function drawSections(v, data) {
   queueMicrotask(() => syncSecBlend(v, data));
   const k = sliceIndex(data), P = state.params;
   const W = data.stats.width_in, T = data.stats.thickness_in;
   if (k < 0) {                                         // rolling through: the section at the scrub position, on fixed axes
     const s = sectionAt(data, scrubX(data));
-    const ctx = v.begin([-W / 2 - 0.6, W / 2 + 0.6, -0.75, T + 0.45], prefs.vexSections, 16);
+    const ctx = v.begin([-W / 2 - 0.6, W / 2 + 0.6, -0.75, T + 0.45], prefs.vexSections, secPad(v));
     ctx.strokeStyle = COLORS.line; ctx.beginPath(); ctx.moveTo(v.X(0), v.Y(-0.6)); ctx.lineTo(v.X(0), v.Y(T + 0.3)); ctx.stroke();
     const ref = sectionOutline(sectionAt(data, data.params.length / 2 + data.params.wide_point_offset), true, 4);   // the wide point, for scale
     v.path(ctx, ref.X, ref.Z, true); ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(132,148,159,.45)'; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
@@ -2956,17 +2960,17 @@ function drawSections(v, data) {
     miniMap(v, ctx, data, s.x, true);
     if (P.section_pts && secSel()) {
       drawSecPts(v, ctx, data, s);
-      if (v.w > 300) v.text(ctx, 'drag a point or an arm · click the line to add a point · double-click a point to remove it', v.w / 2, v.h - 6, 'rgba(132,148,159,.8)', 'center');
+      if (v.w > 300 && v.h > 220) v.text(ctx, 'drag a point or an arm · click the line to add a point · double-click a point to remove it', v.w / 2, v.h - 6, 'rgba(132,148,159,.8)', 'center');
       return;
     }
-    if (v.w > 300) v.text(ctx, 'slide to roll through the board · Edit here to shape this section', v.w / 2, v.h - 6, 'rgba(132,148,159,.8)', 'center');
+    if (v.w > 300 && v.h > 220) v.text(ctx, 'slide to roll through the board · Edit here to shape this section', v.w / 2, v.h - 6, 'rgba(132,148,159,.8)', 'center');
     return;
   }
 
   const s = sliceInfo(data, k), raw = P.slices.find((q) => q.id === s.id);
   const cur = sectionOutline(s);
   const lowest = Math.min(...cur.b, 0), highest = Math.max(...cur.d);
-  const ctx = v.begin([-s.h - 0.6, s.h + 0.6, lowest - 0.3, highest + 0.4], prefs.vexSections, 18);
+  const ctx = v.begin([-s.h - 0.6, s.h + 0.6, lowest - 0.3, highest + 0.4], prefs.vexSections, secPad(v, 18));
   ctx.strokeStyle = COLORS.line; ctx.beginPath(); ctx.moveTo(v.X(0), v.Y(lowest - 0.2)); ctx.lineTo(v.X(0), v.Y(highest + 0.2)); ctx.stroke();
   sectionGuides(v, ctx, s, COLORS.sand);
   if (raw.deck.length || raw.bottom.length) {          // the shape without this slice's anchor points
@@ -3289,6 +3293,7 @@ function setFocus(name) {
     b.textContent = mine ? '⤡' : '⤢';
     b.title = mine ? 'Back to all views (Esc)' : 'Expand';
   });
+  syncPanelTools();
 }
 
 function wirePanels() {
@@ -3368,6 +3373,17 @@ function wirePanels() {
   syncPanelTools();
 }
 
+/** The Profile graph's height exaggeration. On a phone true scale leaves a 3" thick board a few pixels across (in the
+ *  graph tab and stood on its nose expanded alike), so there the height is stretched to fill the graph, up to 10
+ *  times (the true scale button is hidden on a phone). */
+const profileTab = () => NARROW.matches;
+function profileVex(v, [x0, x1, y0, y1], pad = 22) {
+  if (!profileTab()) return prefs.vexProfile;
+  if (v.hold && v.vex) return v.vex;                    // held still while a point is dragged
+  const rr = v.c.getBoundingClientRect(), rot = state.focus === 'profile' && phoneTall();
+  const W = rot ? rr.height : rr.width, H = rot ? rr.width : rr.height;
+  return clip(((H - 2 * pad) / (y1 - y0)) / ((W - 2 * pad) / (x1 - x0)), 1, 10);
+}
 function syncPanelTools() {
   document.querySelectorAll('.tools [data-act="edit"]').forEach((b) => {
     b.classList.toggle('on', prefs.edit);
@@ -3378,6 +3394,7 @@ function syncPanelTools() {
     const b = document.querySelector(`.panel[data-panel="${name}"] [data-act="vex"]`);
     b.textContent = prefs[key] === 1 ? 'true scale' : 'height ×3';
     b.classList.toggle('on', prefs[key] !== 1);
+    b.hidden = name === 'profile' && profileTab();
   }
 }
 
