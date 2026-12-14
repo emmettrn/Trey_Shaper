@@ -2,8 +2,8 @@
  * Shape3D (.s3dx) export: writes a Trey Shaper board as a Shape3D X design, so it opens in Shape3D for CNC.
  * Shape3D describes a board with Bezier curves in centimetres: the outline, the bottom and deck stringers,
  * the paths of the rail edge (tuck point) and rail apex along the board, and a handful of cross sections
- * ("couples"), each five points (bottom stringer, rail edge, apex, deck shoulder, deck stringer) and up to three
- * more along the bottom where a double concave, venturi or channels need them. Sections go in wherever the board
+ * ("couples"), each five points (bottom stringer, rail edge, apex, deck shoulder, deck stringer; Shape3D takes no
+ * more). Sections go in wherever the board
  * changes faster than Shape3D's blend between sections can follow.
  * Each curve here is fitted to the built board: knots are added where the fit strays more than about
  * 1/64" (outline and stringers) or 1/32" (cross sections), with tangents taken from the board itself.
@@ -276,8 +276,10 @@ export function exportS3dx(board, name = 'Trey Shaper board') {
   for (const i of refineCouples(pr, iC, { iCut, botAt, topAt, L })) iC.push(i);
   iC.sort((a, b) => a - b);
   // how many knots the bottoms need beyond stringer and rail edge (up to 3), the most any section needs
-  let NB = 0;
-  for (const i of iC) { while (NB < 3 && couple(i, NB).worst > tolC) NB++; }
+  // Shape3D only takes five points to a section ("invalid number of points per slice" otherwise), so the bottom
+  // stays one curve from stringer to rail edge: a double concave or venturi is smoothed over and left to Shape3D's
+  // own tools; the extra sections above still keep the rail line true
+  const NB = 0;
   const C = iC.map((i) => couple(i, NB));
   // the three reference sections Shape3D shows: 12" from the tail, the centre, 12" from the nose
   const ref = [near(12), near(L / 2), near(L - 12)].map((i) => couple(i, NB));

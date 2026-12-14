@@ -40,7 +40,7 @@ points on and off, undo / redo, and a saved design loading.
 
 ## Scope decisions
 
-- Fin placement is out of scope for now (done with a jig after shaping).
+- Fins: only marks for now (pencil lines for the setup, under Bottom > Fins). 3D fins, boxes and plugs are not built yet.
 - A rider-to-board suggestion page was built and removed on purpose. Do not bring it back
   unasked.
 - Blank fitting needs a real blank maker's catalog dimensions. Do not invent them.
