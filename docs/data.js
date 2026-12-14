@@ -54,7 +54,8 @@ export const DEFAULTS = {
     "thickness": {}
   },
   "slices": [],
-  "bottom": []
+  "bottom": [],
+  "deck_flat_reach": 1
 };
 
 export const NOSE_TYPES = {
@@ -1078,6 +1079,15 @@ export const GROUPS = [
         "step": 0.125,
         "unit": "in",
         "help": "how far in from the rail apex the flat deck's corner sits; it follows the outline out through the tail (and each half of a swallow) and into the nose, or into the beak. Further in = a longer bevel and a softer, thinner rail"
+      },
+      {
+        "key": "deck_flat_reach",
+        "label": "Flat deck reach",
+        "min": 0,
+        "max": 1,
+        "step": 0.05,
+        "unit": "frac",
+        "help": "how far back from the nose the flat deck and its corners go: 0 = none, all the way = nose to tail (a fish), half = a flat deck in the nose blending gradually into a rolled deck by about the middle"
       },
       {
         "key": "nose_beak",
