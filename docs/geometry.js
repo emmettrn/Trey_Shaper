@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=61';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=62';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -106,7 +106,7 @@ export function paramsFromDict(d = {}) {
   const base = { ...DEFAULTS };
   for (const k of Object.keys(DEFAULTS)) if (k in d) base[k] = d[k];
   base.tools = Array.isArray(d.tools) ? d.tools : [];      // concave tools (newer than the generated defaults)
-  for (const k of ['rail_tuck_nose', 'rail_tuck_tail', 'hard_edge', 'rail_reach_nose', 'rail_reach_tail', 'swallow_round', 'swallow_rail', 'deck_contours', 'curve_v', 'deck_flat', 'diamond_depth', 'deck_flat_corner', 'deck_flat_in', 'nose_beak', 'nose_beak_pos', 'outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'wings', 'wing_pos', 'wing_depth', 'wing_len', 'wing_count', 'wing_spacing', 'wing_list', 'concave_width', 'hard_edge_nose']) if (k in d) base[k] = d[k];   // rail tucks (newer too)
+  for (const k of ['rail_tuck_nose', 'rail_tuck_tail', 'hard_edge', 'rail_reach_nose', 'rail_reach_tail', 'swallow_round', 'swallow_rail', 'deck_contours', 'curve_v', 'deck_flat', 'diamond_depth', 'deck_flat_corner', 'deck_flat_in', 'nose_beak', 'nose_beak_pos', 'outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'wings', 'wing_pos', 'wing_depth', 'wing_len', 'wing_count', 'wing_spacing', 'wing_list', 'concave_width', 'hard_edge_nose', '_railV1']) if (k in d) base[k] = d[k];   // rail tucks (newer too)
   const L = base.length;
   const xl = L / 2 + base.rocker_low_point, xt = L / 2 + base.thickness_point_offset;
   for (const [side, nose] of [['nose', true], ['tail', false]]) {
@@ -765,7 +765,7 @@ export function fitPts(x, y, L, { at = [], level = null, corners = [], tol = 0.0
  *  the tips) chosen so the bend changes as evenly as it can along the board, with no wiggle (the outline only ever
  *  curves one way). The points stay where they are, so the widths at them stay. Points within 3" of the tail are kept
  *  as they are (the tail's corners). For new boards: classic, continuous outlines. */
-export function fairOutline(pts0, WFIT = 1e-3) {
+export function fairOutline(pts0, WFIT = 1e-3, { freeY = [], iters = 40 } = {}) {
   const pts = pts0.map((o) => ({ ...o })), n = pts.length;
   // a tail that closes (pin, round) is faired from its tip, its direction there free too; a block tail keeps its
   // corner points
@@ -775,6 +775,8 @@ export function fairOutline(pts0, WFIT = 1e-3) {
     const o = pts[j];
     const free = (j > first && j < n - 1 && o.m !== 'w' && !o.c) || (j === 0 && closes) || j === n - 1;
     if (free) vars.push({ j, f: 'a', lo: (j === n - 1 ? o.aL : o.aR) - 0.35, hi: (j === n - 1 ? o.aL : o.aR) + 0.35, st: 0.05 });
+    // a 12" width nobody typed (worked out from the rest) is free to move too, so the outline can curve one way
+    if (o.m && freeY.includes(o.m)) vars.push({ j, f: 'y', lo: o.y * 0.8, hi: o.y * 1.2, st: 0.1 });
     if (j > first) vars.push({ j, f: 'lL', st: 0.15 * Math.max(o.lL, 0.5) });
     if (j < n - 1) vars.push({ j, f: 'lR', st: 0.15 * Math.max(o.lR, 0.5) });
   }
@@ -796,12 +798,13 @@ export function fairOutline(pts0, WFIT = 1e-3) {
   const set = (v, val) => {
     const o = pts[v.j];
     if (v.f === 'a') { o.aL = o.aR = clip(val, v.lo, v.hi); return; }
+    if (v.f === 'y') { o.y = clip(val, v.lo, v.hi); return; }
     const nb = pts[v.j + (v.f === 'lL' ? -1 : 1)], gap = Math.abs(nb.x - o.x), c = Math.abs(Math.cos(v.f === 'lL' ? o.aL : o.aR));
     o[v.f] = clip(val, 0.05 * gap, (0.9 * gap) / Math.max(c, 0.2));
   };
-  const get = (v) => (v.f === 'a' ? pts[v.j].aR : pts[v.j][v.f]);
+  const get = (v) => (v.f === 'a' ? pts[v.j].aR : v.f === 'y' ? pts[v.j].y : pts[v.j][v.f]);
   let E = energy();
-  for (let it = 0; it < 40; it++) {
+  for (let it = 0; it < iters; it++) {
     let moved = false;
     for (const v of vars) {
       const x0 = get(v);
@@ -1118,13 +1121,14 @@ function sectionShape(p, x, d, t) {
   const lift = Math.abs(con) + dbl, cap = 0.5 * t;                // never carve more than half the thickness
   if (lift > cap) { const f = cap / lift; con *= f; dbl *= f; }
   return {
-    ar: p.rail_apex_in !== null ? apexRatio(p.rail_apex_in + g('rail_apex_in'), t) : clip(p.rail_apex + g('rail_apex'), 0.15, 0.6),
-    ed: 1.7 + 1.4 * clip(p.rail_fullness + g('rail_fullness'), 0, 1),
+    ar: railApexAt(p, x, t, g('rail_apex_in'), g('rail_apex')),
+    // a hard rail's upper rail rolls down rounder (a full, boxy rail face is what makes a hard rail look up and square)
+    ed: 1.7 + 1.4 * clip(p.rail_fullness + g('rail_fullness'), 0, 1) - (p._railV1 ? 0 : 0.5) * clip(railTuckAt(p, x).hard + g('edge'), 0, 1),
     // the bottom of the rail: tuck (inches in from the apex to the flat bottom) and edge (0 = soft, 1 = a hard corner)
     tuck: clip(railTuckAt(p, x).w + g('rail_tuck_in'), 0, 4),
     hard: clip(railTuckAt(p, x).hard + g('edge'), 0, 1),
     dome: clip(p.deck_dome + g('deck_dome'), 0, 1),
-    cw: w0, con, dbl, vee: softCap(clip(v0 + g('vee'), 0, 0.75), 0.6 * t * (p.rail_apex_in !== null ? apexRatio(p.rail_apex_in + g('rail_apex_in'), t) : clip(p.rail_apex + g('rail_apex'), 0.15, 0.6))),   // never lifts the rail past its apex
+    cw: w0, con, dbl, vee: softCap(clip(v0 + g('vee'), 0, 0.75), 0.6 * t * railApexAt(p, x, t, g('rail_apex_in'), g('rail_apex'))),   // never lifts the rail past its apex
     // the rail apex arms (slices only): angle in from upright (degrees) and length (fraction of the height that side spans)
     pd: clip(g('apex_deck_angle'), 0, PINCH_MAX), ld: clip(g('apex_deck_arm'), 0, ARM_MAX),
     pb: clip(g('apex_bottom_angle'), 0, PINCH_MAX), lb: clip(g('apex_bottom_arm'), 0, ARM_MAX),
@@ -1134,12 +1138,26 @@ function sectionShape(p, x, d, t) {
   };
 }
 /**
+ * The rail apex at x, as a fraction of the local thickness t (ga, gr: a slice's adjustments). A hard-edged rail keeps
+ * its apex low as the board thins toward the tail (and toward the nose, where that is hard too): the height set holds
+ * at the thickest point and comes down with the thickness from there, and never passes about 3/8 of the thickness,
+ * so a thin tail gets a low, turned-down rail instead of a tall, square one. A soft rail keeps the height set (up to
+ * 60% of the thickness), as before.
+ */
+function railApexAt(p, x, t, ga = 0, gr = 0) {
+  if (p.rail_apex_in === null) return clip(p.rail_apex + gr, 0.15, 0.6);
+  if (p._railV1) return apexRatio(p.rail_apex_in + ga, t);          // before round 49 (only to rebase shaped sections)
+  const hard = clip(railTuckAt(p, x).hard, 0, 1), tm = Math.max(p.thickness, 1e-6);
+  const a = p.rail_apex_in * (1 + hard * (Math.min(t / tm, 1) - 1)) + ga;
+  return apexRatio(a, t, 0.6 - 0.22 * hard);
+}
+/**
  * Rail apex height a (inches above the bottom line) as a fraction of the thickness t. It can
  * never pass 60% of the thickness; where the board thins out it eases into that limit
  * instead of hitting it, so the rail line has no corner along the board.
  */
-function apexRatio(a, t) {
-  const ts = Math.max(t, 1e-9), hi = 0.6 * ts, av = Math.max(a, 1e-3);
+function apexRatio(a, t, top = 0.6) {
+  const ts = Math.max(t, 1e-9), hi = top * ts, av = Math.max(a, 1e-3);
   return clip((av ** -6 + hi ** -6) ** (-1 / 6) / ts, 0.1, 0.6);
 }
 /** Board-wide section settings at x, in the same terms a slice adjusts (for the UI). */
@@ -1459,8 +1477,11 @@ function depthAlong(x, x0, x1, xd, bn, bt) {
   // a blend always runs over at least 4" (or the whole side, if shorter): a small blend no longer steps the bottom (and
   // the rail line) to flat in a fraction of an inch
   const minB = (span, b) => (b > 0 ? Math.max(b, Math.min(1, 4 / span)) : b);
-  if (x >= xd) { const span = x1 - xd; if (span < 0.5 || bn <= 0) return f; const b = minB(span, bn), s = (x - xd) / span, hold = 1 - b; return f * (s <= hold ? 1 : ease((1 - s) / b)); }
-  const span = xd - x0; if (span < 0.5 || bt <= 0) return f; const b = minB(span, bt), s = (xd - x) / span, hold = 1 - b; return f * (s <= hold ? 1 : ease((1 - s) / b));
+  // the fade's shape: the more blend, the sooner most of it is gone (a full blend leaves under a tenth of the depth in
+  // the last quarter of the way), still with no corner where it starts or ends
+  const fade = (q, b) => ease(q) ** (1 + 1.5 * b * b);
+  if (x >= xd) { const span = x1 - xd; if (span < 0.5 || bn <= 0) return f; const b = minB(span, bn), s = (x - xd) / span, hold = 1 - b; return f * (s <= hold ? 1 : fade((1 - s) / b, bn)); }
+  const span = xd - x0; if (span < 0.5 || bt <= 0) return f; const b = minB(span, bt), s = (xd - x) / span, hold = 1 - b; return f * (s <= hold ? 1 : fade((1 - s) / b, bt));
 }
 const blendOf = (v, def) => (Number.isFinite(+v) ? clip(+v, 0, 1) : def);
 
@@ -1878,23 +1899,24 @@ function secGroups(p) {
   p._secG = G; p._secGSrc = p.section_pts;
   return G;
 }
-/** How far a shaped section's change blends toward the nose (k = 'bn') or the tail ('bt'): the length it fades over,
- *  0 = a short fade (8") right around it, 1 = a long, even fade that only reaches nothing at that end. Unset: about
- *  what the board did before the blend sliders (held all the way to the tip it is nearest, faded within two feet the
- *  other way). */
+/** How far a shaped section's change carries toward the nose (k = 'bn') or the tail ('bt'), 0..1. The first half of
+ *  the slider is how long it fades over: 0 = a short fade (8") right around it, 1/2 = a long, even fade that only
+ *  reaches nothing at that end. The second half holds more and more of it out to the end: 1 = all of it, all the way
+ *  (a rail shaped by hand carries on to the tip). Unset: about what the board did before the blend sliders (held all
+ *  the way to the tip it is nearest, faded within two feet the other way). */
 export function secBlend(p, c, k) {
   if (c[k] !== undefined && c[k] !== null) return c[k];
   const L = p.length, xw = L / 2 + (p.wide_point_offset || 0), end = k === 'bn' ? L - c.x : c.x;
   const E = (p.section_pts || []).filter((q) => q.e), outer = k === 'bn' ? E.every((q) => q.x <= c.x + 1e-6) && c.x >= xw : E.every((q) => q.x >= c.x - 1e-6) && c.x <= xw;
-  return outer ? 1 : clip((24 - SEC_EASE) / Math.max(end - SEC_EASE, 1e-6), 0, 1);
+  return outer ? 1 : 0.5 * clip((24 - SEC_EASE) / Math.max(end - SEC_EASE, 1e-6), 0, 1);
 }
 const SEC_EASE = 8;
 /** How much of a shaped section's change is at xi: all of it at the section, fading smoothly (no corner at either
- *  end of the fade) to nothing over its blend length toward that end. */
+ *  end of the fade) as its blend toward that end says. */
 export function secWeight(p, c, xi) {
   const L = p.length, nose = xi >= c.x, end = nose ? L - c.x : c.x, dist = Math.abs(xi - c.x), b = secBlend(p, c, nose ? 'bn' : 'bt');
-  const R = Math.max(SEC_EASE + b * (end - SEC_EASE), 1e-3);
-  return 1 - smoother(clip(dist / R, 0, 1));
+  if (b <= 0.5) { const R = Math.max(SEC_EASE + 2 * b * (end - SEC_EASE), 1e-3); return 1 - smoother(clip(dist / R, 0, 1)); }
+  return 1 - (2 - 2 * b) * smoother(clip(dist / Math.max(end, 1e-3), 0, 1));
 }
 function secAddEdits(p, xi, hi, yi, zbi, tt, Y, Z) {
   const E = secGroups(p);
@@ -2577,7 +2599,7 @@ function buildMesh(p, tScale) {
       if (x[i] < 1.5 || x[i] > p.length - 1.5) continue;
       if (sl) sliceBlend(sl, x[i], dq, rD, rB);
       const ti = t[i], ga = sl ? dq.rail_apex_in ?? 0 : 0, gr = sl ? dq.rail_apex ?? 0 : 0;
-      const cap = 0.6 * ti * (p.rail_apex_in !== null ? apexRatio(p.rail_apex_in + ga, ti) : clip(p.rail_apex + gr, 0.15, 0.6));
+      const cap = 0.6 * ti * railApexAt(p, x[i], ti, ga, gr);
       for (const S of vS) { const f = S.f(x[i]); if (f > 0.02) S.vs = Math.min(S.vs, cap / (S.v * f)); }
     }
   }

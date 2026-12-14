@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight } from './geometry.js?v=61';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=61';
-import { importS3dx, setSectionAt } from './s3dx.js?v=61';
-import { exportS3dx } from './s3dxout.js?v=61';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=61';
-import { fitBlanks, blankInBoard } from './blanks.js?v=61';
-import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=61';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight } from './geometry.js?v=62';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=62';
+import { importS3dx, setSectionAt } from './s3dx.js?v=62';
+import { exportS3dx } from './s3dxout.js?v=62';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=62';
+import { fitBlanks, blankInBoard } from './blanks.js?v=62';
+import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=62';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -1279,8 +1279,9 @@ function applyParams(p, keepSel = null) {
     const o = P.outline_pts, L = P.length, tip = o[o.length - 1];
     if (o.some((q) => !q.m && q !== tip && q.x > L - 1.2) && Math.abs(tip.aL) > 1.25) refitEnd(P, 'nose');
   }
-  if (!hist.restoring && P.section_pts && P.sec_v !== 6 && P.sec_v !== 7) migrateSecs(P);
+  if (!hist.restoring && P.section_pts && ![6, 7, 8].includes(P.sec_v)) migrateSecs(P);
   if (!hist.restoring && P.section_pts && P.sec_v === 6) rebaseSecs(P);
+  if (!hist.restoring && P.section_pts && P.sec_v === 7) rebaseRails(P);
   state.secSigV = undefined; state.secSel = null;
   if (P.section_pts) P.section_pts = P.section_pts.filter((c) => !(c.n && !c.e));   // a section opened and never shaped                       // control points unless they were switched off
   renderBottomTable();
@@ -2196,13 +2197,15 @@ function fitPtsNow(P, b, which) {
   if (which.includes('plan') && !P.outline_pts) {
     // fitted, then faired: the bend changes evenly along the board and the outline only ever curves one way
     P.outline_pts = fitOutlinePts(pr.x, pr.h, p.length, { corners: p.tail_type === 'diamond' ? [p.diamond_depth] : [], pointed: NOSE_TYPES[p.nose_type] < 1.9 });
-    if (state.fairNext) P.outline_pts = fairOutline(P.outline_pts);   // a new board: faired (even bend, curving one way)
+    // a new board: faired (even bend, curving one way); 12" widths nobody typed move with it, and are read back off
+    // the faired outline
+    if (state.fairNext) P.outline_pts = fairOutline(P.outline_pts, 1e-3, { freeY: state.fairFree || [], iters: 120 });
     P.anchors.outline = []; P.handles.outline = {};
     for (const r of P.marks || []) if (r.width !== undefined) r.width = null;
   }
   if (which.includes('sections') && !P.section_pts) {
     // sections are built from the settings; shaping one with control points (Edit here) adds its change on top
-    P.section_pts = []; P.sec_v = 7;
+    P.section_pts = []; P.sec_v = 8;
   }
   if (which.includes('profile') && !P.rocker_pts) {
     const f = fitProfilePts(pr.x, pr.zb, pr.traw, p.length);
@@ -2936,7 +2939,7 @@ function syncSecBlend(v, data) {
     const r = $(`#blend-${id}`), b = secBlend(data.params, c, k);
     if (document.activeElement !== r) r.value = b;
     r.style.setProperty('--pct', `${b * 100}%`);
-    $(`#blend-${id}-v`).textContent = b < 0.01 ? 'none' : b > 0.99 ? 'full' : `${Math.round(b * 100)}%`;
+    $(`#blend-${id}-v`).textContent = b < 0.01 ? 'short' : b > 0.99 ? 'holds' : Math.abs(b - 0.5) < 0.01 ? 'to end' : `${Math.round(b * 100)}%`;
   }
 }
 /** Room round a section: on a short graph (a phone's tab) enough at the top that its two lines of text sit clear of it. */
@@ -3255,7 +3258,21 @@ function rebaseSecs(P) {
     const q = { ...P, section_pts: null }, b = buildBoard(q);
     for (const c of P.section_pts) { const o = secShapeAt(b, c.x); c.r = { u: o.u.map((v) => +v.toFixed(5)), v: o.v.map((v) => +v.toFixed(5)) }; delete c.s; }
   } catch (e) { console.error(e); }
-  P.sec_v = 7;
+  P.sec_v = 8;
+}
+/** Round 49: hard rails' apex comes down toward thin ends and their upper rail rolls rounder. Each shaped section's
+ *  reference moves by just what that changed the settings' section there, so its change is the same as before and the
+ *  board at a shaped section is still exactly what it was (tools and all). */
+function rebaseRails(P) {
+  try {
+    const q = { ...P, section_pts: null }, bNew = buildBoard(q), bOld = buildBoard({ ...q, _railV1: true });
+    for (const c of P.section_pts) {
+      if (!c.r) continue;
+      const a = secShapeAt(bNew, c.x), o = secShapeAt(bOld, c.x);
+      c.r = { u: c.r.u.map((v, i) => +(v + a.u[i] - o.u[i]).toFixed(5)), v: c.r.v.map((v, i) => +(v + a.v[i] - o.v[i]).toFixed(5)) };
+    }
+  } catch (e) { console.error(e); }
+  P.sec_v = 8;
 }
 const SEC_SKIP = new Set(['outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'tools', 'deck_contours', 'swallow_rail', 'marks', 'anchors', 'handles', 'slices', 'target_volume', 'lock_volume']);
 const secSig = (P) => JSON.stringify(Object.keys(P).sort().filter((k) => !SEC_SKIP.has(k) && !PTS_KEYS.includes(k) && !PROFILE_KEYS.includes(k)).map((k) => [k, P[k]]));
@@ -4083,7 +4100,8 @@ function generate() {
   P.tools = [];
   P.lock_volume = false;
   state.fitted = false;
-  state.fairNext = true; applyParams(P); state.fairNext = false;   // a new board gets a faired outline
+  state.fairFree = ['t12', 'n12'].filter((m) => !((m === 't12' ? 'tail_width_12' : 'nose_width_12') in vals));
+  state.fairNext = true; applyParams(P); state.fairNext = false; state.fairFree = null;   // a new board gets a faired outline
   const L = state.params.length;
   state.boardName = `${ftin(L)} ${(TAIL_LABELS[state.params.tail_type] || '').toLowerCase()} ${BOARD_TYPES.find((t) => t[0] === startPick.type)[1].toLowerCase()}`.replace(/\s+/g, ' ').trim();
   $('#preset').value = '';
