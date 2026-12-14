@@ -473,15 +473,26 @@ looks down on its bottom, the others set it deck up again.
   the stringer out to the rail. Left is a flatter roll that lifts mostly out near the rails, the middle an even roll,
   right more belly, rounding right off the stringer. (A concave's slider is still its width.)
 - **Section blend.** While shaping a section (Sections graph, Edit here), two sliders under the mini map set how far
-  its shape blends toward the tail and toward the nose: the change fades smoothly from all of it at the section to
-  nothing, over 8" all the way left, or over the whole way to that end of the board all the way right. On a phone
-  they show with Sections expanded. The mini map shades how far it reaches. Sections whose blends were
-  never touched keep the shape they had.
+  its shape carries toward the tail and toward the nose. All the way left it fades out within 8"; at the middle it
+  fades evenly all the way to that end; all the way right it holds, unchanged, to the end (a rail shaped by hand
+  carries on to the tip). The mini map shades how far it reaches. On a phone they show with Sections expanded.
 - **Blank clearance.** The Blank list keeps at least 1/8" of foam all round the board: under the blank's deck, under
   the bottom, out to the blank's rail, and at both ends. Click any blank in the list to draw it on Plan and Profile.
 - **Phone graphs.** The graphs get more room under the 3D view, with their title and buttons on one short line. The
   Profile graph's height is stretched to fill it on a phone (true scale left a 3" board a few pixels thick, piling
   the points up), and a section's text no longer sits over the section.
+- **Hard rails.** A hard-edged rail keeps its apex low as the board thins: the apex height set holds at the thickest
+  point and comes down with the thickness toward the tail (and a hard nose), never past about 3/8 of the thickness,
+  and the upper rail rolls down rounder. Thin tails get a turned-down rail instead of a tall, square one. Soft rails
+  are unchanged. Shaped sections in saved designs are rebased, so they still draw exactly what they did.
+- **Feature blends.** A bottom contour or tool blended all the way now has under a tenth of its depth left in the
+  last quarter of the way to its end, so a fully blended vee no longer bends the rail line near the tip.
+- **New boards.** The outline of a new board is faired harder, and the 12" widths that weren't typed are free to move
+  with it, so a board from a few numbers curves one way, nose to tail.
+- **Shape3D cross sections.** The export adds cross sections wherever Shape3D's blend between them would stray more
+  than about 1/32" from the board (concaves and vees coming in, venturis, nose and tail decks, rails shaped by hand),
+  so the stringer's lift no longer carries out to the rails and kinks the rail rocker. Sections get up to three more
+  points along the bottom where a double concave or venturi needs them.
 - **Phones.** The 3D view and the graphs stay at the top of the screen while the settings scroll under them, so a
   change shows as it is made. Plan, Profile and Sections are three tabs; the 3D view's buttons sit along its top on
   two small lines. Pinch a graph to zoom it (out to half its fitted size too). Expanding a view (⤢) fills the screen; held upright, the 3D board and the Plan and

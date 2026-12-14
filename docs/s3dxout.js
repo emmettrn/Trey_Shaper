@@ -2,11 +2,12 @@
  * Shape3D (.s3dx) export: writes a Trey Shaper board as a Shape3D X design, so it opens in Shape3D for CNC.
  * Shape3D describes a board with Bezier curves in centimetres: the outline, the bottom and deck stringers,
  * the paths of the rail edge (tuck point) and rail apex along the board, and a handful of cross sections
- * ("couples"), each five points: bottom stringer, rail edge, apex, deck shoulder, deck stringer.
+ * ("couples"), each five points (bottom stringer, rail edge, apex, deck shoulder, deck stringer) and up to three
+ * more along the bottom where a double concave, venturi or channels need them. Sections go in wherever the board
+ * changes faster than Shape3D's blend between sections can follow.
  * Each curve here is fitted to the built board: knots are added where the fit strays more than about
  * 1/64" (outline and stringers) or 1/32" (cross sections), with tangents taken from the board itself.
- * What a cross section's single curve from the stringer to the rail cannot hold (channels, hard-edged
- * concave tools, step decks, a swallow's cut) is not in the file; Shape3D has its own tools for those.
+ * What still can't be held (hard-edged channels, step decks, a swallow's cut) is left to Shape3D's own tools.
  * No DOM: runs in the browser and in Node.
  */
 
@@ -130,7 +131,11 @@ function bezXml(name, c, { open, sym, plan, ct, tt }, ind) {
 const ends = (e, mid) => (k, n) => (k === 0 || k === n - 1 ? e : mid);
 const LONG = { open: 1, sym: 0, plan: 2, ct: ends(32, 0), tt: ends(0, 2) };     // a curve in the side view
 const TOP = { open: 0, sym: 6, plan: 1, ct: ends(32, 0), tt: ends(0, 2) };      // a curve in the plan view (mirrored)
-const CPL = { open: 0, sym: 6, plan: 3, ct: (k) => [224, 33, 98, 32, 224][k], tt: (k) => [32, 0, 16, 2, 32][k] };
+/** A cross section with nb knots along the bottom between the stringer and the rail edge (plain, smooth knots). */
+const cplKind = (nb) => {
+  const ct = [224, ...Array(nb).fill(0), 33, 98, 32, 224], tt = [32, ...Array(nb).fill(2), 0, 16, 2, 32];
+  return { open: 0, sym: 6, plan: 3, ct: (k) => ct[k], tt: (k) => tt[k] };
+};
 
 function curveDef(name, c, top, np, edited, color, ind) {
   const i2 = ind + '\t', i3 = i2 + '\t';
@@ -141,6 +146,40 @@ function curveDef(name, c, top, np, edited, color, ind) {
 }
 
 /** Write the board as a Shape3D X design (text). name: the design's name. */
+/** Stations to add as cross sections so that blending between them (each section stretched to the half width and
+ *  between the stringer's bottom and deck, as Shape3D does) stays within tol cm of the board. Returns the new ones. */
+export function refineCouples(pr, base, { iCut = 0, botAt, topAt, L, tol = 0.08, gap = 2, max = 44 }) {
+  const M = pr.M, n = pr.x.length, sig = [];
+  for (let i = 0; i < n; i++) {
+    const h = pr.h[i], b = botAt(i), t = Math.max(topAt(i) - b, 1e-6), r = [];
+    for (let m = 0; m < M; m++) r.push([pr.Y[i * M + m] / Math.max(h, 1e-6), (pr.Z[i * M + m] * IN - b) / t]);
+    sig.push({ h: h * IN, t, r });
+  }
+  const err = (a, c, i) => {                          // how far the blend of sections a and c strays at station i (cm)
+    const f = (pr.x[i] - pr.x[a]) / Math.max(pr.x[c] - pr.x[a], 1e-9), A = sig[a].r, C = sig[c].r, S = sig[i];
+    let e = 0;
+    for (let m = 0; m < M; m++) {
+      const dy = (S.r[m][0] - (A[m][0] + f * (C[m][0] - A[m][0]))) * S.h, dz = (S.r[m][1] - (A[m][1] + f * (C[m][1] - A[m][1]))) * S.t;
+      e = Math.max(e, Math.hypot(dy, dz));
+    }
+    return e;
+  };
+  const out = [], all = [...base].sort((a, b) => a - b);
+  const ok = (i) => i >= iCut && pr.h[i] > 1 && pr.x[i] > 2 && pr.x[i] < L - 2;
+  for (let k = 0; k < max; k++) {
+    let best = -1, bi = -1;
+    for (let j = 0; j + 1 < all.length; j++) {
+      const a = all[j], c = all[j + 1];
+      for (let i = a + 1; i < c; i++) {
+        if (!ok(i) || pr.x[i] - pr.x[a] < gap || pr.x[c] - pr.x[i] < gap) continue;
+        const e = err(a, c, i); if (e > best) { best = e; bi = i; }
+      }
+    }
+    if (best < tol) break;
+    out.push(bi); all.push(bi); all.sort((a, b) => a - b);
+  }
+  return out;
+}
 export function exportS3dx(board, name = 'Trey Shaper board') {
   const pr = board._profiles, p = board.params, M = pr.M, n = pr.x.length, L = p.length;
   const Md = Math.round(0.45 * M), Mr = Math.round(0.15 * M);
@@ -175,7 +214,8 @@ export function exportS3dx(board, name = 'Trey Shaper board') {
   const apexSide = fitCurve(lineAlong((i) => [X[i], 0, pr.Z[i * M + Md] * IN]), [], tolL);
 
   // a cross section at station i: bottom stringer, rail edge, apex, deck shoulder, deck stringer
-  const couple = (i) => {
+  const tolC = 0.08;                                       // cm, about 1/32"
+  const couple = (i, nb = 0) => {
     const P = [];
     if (i < iCut) {
       // inside a swallow's cut: the section just ahead of the crotch, stretched to this station's width and set
@@ -188,18 +228,36 @@ export function exportS3dx(board, name = 'Trey Shaper board') {
     // the deck shoulder: where the deck has come in to 85% of the apex's width
     let iD = iA + 1; const yA = P[iA][1];
     while (iD < P.length - 2 && P[iD][1] > 0.85 * yA) iD++;
-    const knots = [0, iE, iA, iD, P.length - 1];
+    // the bottom, stringer to rail edge: one curve holds a flat bottom, a single concave, a vee or a roll; a double
+    // concave, a venturi or channels need more. nb more knots go in along it, each where the curve strays furthest
+    // (every section gets the same number, so Shape3D can blend one into the next point for point)
+    const tB = (j) => (j === 0 ? [0, 1, 0] : tangentAt(P, j));
+    const bk = [0, iE];
+    for (let k = 0; k < nb; k++) {
+      let worst = -1, at = -1, longest = -1, lk = 0;
+      for (let q = 0; q + 1 < bk.length; q++) {
+        const j0 = bk[q], j1 = bk[q + 1];
+        if (j1 - j0 > longest) { longest = j1 - j0; lk = q; }
+        if (j1 - j0 < 4) continue;
+        const sg = fitSegment(P, j0, j1, tB(j0), j1 === iE ? tangentAt(P, iE, -1) : tB(j1));
+        if (sg[2] > worst) { worst = sg[2]; at = sg[3]; }
+      }
+      const j = worst > tolC ? at : Math.round((bk[lk] + bk[lk + 1]) / 2);
+      if (bk.includes(j) || j <= 0 || j >= iE) break;
+      bk.push(j); bk.sort((x, y) => x - y);
+    }
+    const knots = [...bk, iA, iD, P.length - 1], nK = knots.length, kE = bk.length - 1;
     const T = (k, side) => {
       const j = knots[k];
       if (k === 0) return [0, 1, 0];
-      if (k === 4) return [0, -1, 0];
-      if (k === 2) return [0, 0, 1];
-      return k === 1 ? tangentAt(P, j, side) : tangentAt(P, j);
+      if (k === nK - 1) return [0, -1, 0];
+      if (k === kE + 1) return [0, 0, 1];
+      return k === kE ? tangentAt(P, j, side) : tangentAt(P, j);
     };
-    const c = { P: knots.map((j) => P[j]), T1: [], T2: [] };
+    const c = { P: knots.map((j) => P[j]), T1: [], T2: [], worst: 0 };
     const segs = [];
-    for (let k = 0; k < 4; k++) segs.push(fitSegment(P, knots[k], knots[k + 1], T(k, 1), T(k + 1, -1)));
-    for (let k = 0; k < 5; k++) { c.T1.push(k ? segs[k - 1][1] : c.P[k]); c.T2.push(k < 4 ? segs[k][0] : c.P[k]); }
+    for (let k = 0; k < nK - 1; k++) { const sg = fitSegment(P, knots[k], knots[k + 1], T(k, 1), T(k + 1, -1)); segs.push(sg); if (k < kE) c.worst = Math.max(c.worst, sg[2]); }
+    for (let k = 0; k < nK; k++) { c.T1.push(k ? segs[k - 1][1] : c.P[k]); c.T2.push(k < nK - 1 ? segs[k][0] : c.P[k]); }
     return c;
   };
   // couples: the tail, 6" and 12" in, the wide point, 12" and 6" from the nose, the nose, and the cross sections
@@ -210,9 +268,20 @@ export function exportS3dx(board, name = 'Trey Shaper board') {
   const xs = [];
   for (const x of want) if (x >= 0 && x <= L && (!xs.length || x - xs[xs.length - 1] >= 3 || x === L)) { if (x === L && xs.length && L - xs[xs.length - 1] < 3) xs.pop(); xs.push(x); }
   const iC = [...new Set(xs.map(near))].sort((a, b) => a - b);
-  const C = iC.map(couple);
+  // Shape3D lofts the bottom and deck between its cross sections, stretched to its outline and stringer lines. Where
+  // the board's sections change faster than that blend can follow (a concave or vee coming in, a channel or venturi,
+  // a nose or tail deck, a rail shaped by hand) the stringer's lift would carry straight out to the rails and kink
+  // the rail rocker. So more sections go in, each where the lofted board strays furthest from this one, until it
+  // stays within about 1/32" everywhere.
+  for (const i of refineCouples(pr, iC, { iCut, botAt, topAt, L })) iC.push(i);
+  iC.sort((a, b) => a - b);
+  // how many knots the bottoms need beyond stringer and rail edge (up to 3), the most any section needs
+  let NB = 0;
+  for (const i of iC) { while (NB < 3 && couple(i, NB).worst > tolC) NB++; }
+  const C = iC.map((i) => couple(i, NB));
   // the three reference sections Shape3D shows: 12" from the tail, the centre, 12" from the nose
-  const ref = [near(12), near(L / 2), near(L - 12)].map(couple);
+  const ref = [near(12), near(L / 2), near(L - 12)].map((i) => couple(i, NB));
+  const CPL = cplKind(NB);
 
   let curves = '';
   const blk = (tag, nm, c, kind) => `\t\t<${tag}>\n` + bezXml(nm, c, kind, '\t\t\t') + `\t\t</${tag}>\n`;
