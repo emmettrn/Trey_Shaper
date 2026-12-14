@@ -498,9 +498,17 @@ looks down on its bottom, the others set it deck up again.
   keeps its rocker, so the tip rocker holds. A hard-edged pointed end closes on the bottom line, carried straight out:
   the bottom releases off the tail with no last-hair kick up.
 - **Fins.** Under Bottom, Fins marks the setup as pencil lines on the bottom (3D) and in plan: pick single, twin,
-  thruster, quad, twinzer, bonzer or 2+1, or add fins one by one. Each is placed by the front of its base: inches up
-  from the tail, inches in from the rail (a pair sits on both rails; a centre fin on the stringer), toe in degrees,
-  and base length. Marks only: no fin boxes or 3D fins yet.
+  thruster, quad, twinzer, bonzer or 2+1, or add fins one by one. Each is placed by the rear of its base: inches up
+  from the tail and inches in from the rail (a pair sits on both rails; a centre fin on the stringer). Toe is how much
+  closer to the stringer the front of the fin sits than its rear, in inches; base is the base length. Marks only: no
+  fin boxes or 3D fins yet.
+- **Rail fullness.** Works on the rail itself: over the last 2 1/2" in from the outline, above and below the apex.
+  Fuller is rounder (standing up at the apex, toward a half circle); less full comes into the apex at an angle. The
+  deck across the board only follows it a little.
+- **Flat deck reach.** How far back from the nose the flat deck and its corners go: 0 none, all the way nose to
+  tail (a fish), half a flat deck in the nose that blends gradually into a rolled deck by about the middle.
+- **Beak nose.** The beak starts level (no crease where it begins) and its drop is a ridge along the stringer, so
+  the rail bands run on into its sides.
 - **Phones.** The 3D view and the graphs stay at the top of the screen while the settings scroll under them, so a
   change shows as it is made. Plan, Profile and Sections are three tabs; the 3D view's buttons sit along its top on
   two small lines. Pinch a graph to zoom it (out to half its fitted size too). Expanding a view (⤢) fills the screen; held upright, the 3D board and the Plan and

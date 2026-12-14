@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight } from './geometry.js?v=63';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=63';
-import { importS3dx, setSectionAt } from './s3dx.js?v=63';
-import { exportS3dx } from './s3dxout.js?v=63';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=63';
-import { fitBlanks, blankInBoard } from './blanks.js?v=63';
-import { FIN_SETUPS, cleanFins, finBases, bottomZ } from './fins.js?v=63';
-import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=63';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight } from './geometry.js?v=64';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=64';
+import { importS3dx, setSectionAt } from './s3dx.js?v=64';
+import { exportS3dx } from './s3dxout.js?v=64';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=64';
+import { fitBlanks, blankInBoard } from './blanks.js?v=64';
+import { FIN_SETUPS, cleanFins, finBases, bottomZ } from './fins.js?v=64';
+import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=64';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -128,24 +128,24 @@ function buildFinGroup() {
   det.className = 'group'; det.id = 'fin-group';
   det.innerHTML = `<summary>Fins</summary><div class="fields">
     <div class="help">Marks where the fins go, as pencil lines on the bottom (and in plan), to see the setup. Pick a setup
-      or add fins one by one. Each is placed by the front of its base: inches up from the tail, inches in from the rail
-      (a pair sits on both rails; a centre fin on the stringer), its toe in degrees (front turned in toward the stringer)
-      and its base length.</div>
+      or add fins one by one. Each is placed by the rear of its base: inches up from the tail and inches in from the rail
+      (a pair sits on both rails; a centre fin on the stringer). Toe: how much closer to the stringer the front of the
+      fin sits than its rear, in inches. Base: the fin's base length.</div>
     <label class="fin-setup">Setup <select id="fin-setup"><option value="none">None</option>${Object.entries(FIN_SETUPS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}<option value="custom">Custom</option></select></label>
-    <div class="fin-head"><span>Fin</span><span>Front from tail</span><span>From rail</span><span>Toe °</span><span>Base</span><span></span></div>
+    <div class="fin-head"><span>Fin</span><span>Rear from tail</span><span>Rear from rail</span><span>Toe</span><span>Base</span><span></span></div>
     <div id="fin-rows" class="fin-rows"></div>
     <button type="button" class="ghost" id="fin-add">+ Add a fin</button></div>`;
   const P = () => state.params;
   const commit = () => { saveLocal(); histCommit(); drawPanels(); updateFins3D(state.board); };
   det.querySelector('#fin-setup').addEventListener('change', (e) => {
     const k = e.target.value;
-    if (k === 'custom') { P().fins = { ...(P().fins || { list: [] }), setup: 'custom' }; }
-    else P().fins = k === 'none' ? { setup: 'none', list: [] } : { setup: k, list: structuredClone(FIN_SETUPS[k].fins) };
+    if (k === 'custom') { P().fins = { ...cleanFins(P().fins, P().length), setup: 'custom' }; }
+    else P().fins = k === 'none' ? { setup: 'none', list: [], v: 2 } : { setup: k, list: structuredClone(FIN_SETUPS[k].fins), v: 2 };
     renderFinRows(); commit();
   });
   det.querySelector('#fin-add').addEventListener('click', () => {
     const f = cleanFins(P().fins, P().length);
-    f.list.push({ side: 'pair', x: 10, rail: 1, toe: 3, len: 4.375 }); f.setup = 'custom';
+    f.list.push({ side: 'pair', x: 7, rail: 1.125, toe: 0.25, len: 4.375 }); f.setup = 'custom';
     P().fins = f; renderFinRows(); commit();
   });
   const rows = det.querySelector('#fin-rows');
@@ -168,7 +168,7 @@ function renderFinRows() {
   const det = $('#fin-group'); if (!det) return;
   const f = cleanFins(state.params.fins, state.params.length);
   det.querySelector('#fin-setup').value = f.list.length ? f.setup : 'none';
-  const inp = (i, k, v, dis) => `<input data-k="${k}" inputmode="decimal" value="${k === 'toe' ? (+v.toFixed(2)) : fracIn(v)}"${dis ? ' disabled' : ''} aria-label="${k}">`;
+  const inp = (i, k, v, dis) => `<input data-k="${k}" inputmode="decimal" value="${fracIn(v)}"${dis ? ' disabled' : ''} aria-label="${k}">`;
   det.querySelector('#fin-rows').innerHTML = f.list.map((q, i) => `<div class="fin-row" data-fin="${i}">
       <select data-k="side" aria-label="Pair or centre"><option value="pair"${q.side === 'pair' ? ' selected' : ''}>Pair</option><option value="center"${q.side === 'center' ? ' selected' : ''}>Centre</option></select>
       ${inp(i, 'x', q.x)}${inp(i, 'rail', q.rail, q.side === 'center')}${inp(i, 'toe', q.toe, q.side === 'center')}${inp(i, 'len', q.len)}
@@ -181,12 +181,13 @@ const finMat = new THREE.MeshBasicMaterial({ color: 0x2c2c30, side: THREE.Double
 function updateFins3D(data) {
   finGroup.children.forEach((c) => c.geometry.dispose()); finGroup.clear();
   if (!data || !data._profiles) return;
-  const bases = finBases(data, state.params.fins), L = data.params.length, w = 0.06, N = 12;
+  const bases = finBases(data, state.params.fins), L = data.params.length, N = 12;
   for (const [[xa, ya], [xb, yb]] of bases) {
+    const onStr = Math.abs(ya) < 0.2 && Math.abs(yb) < 0.2, w = onStr ? 0.11 : 0.06, dz = onStr ? 0.06 : 0.03;   // on the stringer: wider than the wood strip and under it
     const dx = xb - xa, dy = yb - ya, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, pos = [], idx = [];
     for (let k = 0; k <= N; k++) {
       const t = k / N, x0 = xa + dx * t, y0 = ya + dy * t;
-      for (const s of [-1, 1]) { const xq = x0 + s * w * nx, yq = y0 + s * w * ny; pos.push(xq - L / 2, bottomZ(data, xq, yq) - 0.03, -yq); }   // just under the bottom (and the stringer strip)
+      for (const s of [-1, 1]) { const xq = x0 + s * w * nx, yq = y0 + s * w * ny; pos.push(xq - L / 2, bottomZ(data, xq, yq) - dz, -yq); }   // just under the bottom (and the stringer strip)
       if (k) { const a = 2 * (k - 1); idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
@@ -1351,9 +1352,9 @@ function applyParams(p, keepSel = null) {
     const o = P.outline_pts, L = P.length, tip = o[o.length - 1];
     if (o.some((q) => !q.m && q !== tip && q.x > L - 1.2) && Math.abs(tip.aL) > 1.25) refitEnd(P, 'nose');
   }
-  if (!hist.restoring && P.section_pts && ![6, 7, 8].includes(P.sec_v)) migrateSecs(P);
+  if (!hist.restoring && P.section_pts && ![6, 7, 8, 9].includes(P.sec_v)) migrateSecs(P);
   if (!hist.restoring && P.section_pts && P.sec_v === 6) rebaseSecs(P);
-  if (!hist.restoring && P.section_pts && P.sec_v === 7) rebaseRails(P);
+  if (!hist.restoring && P.section_pts && (P.sec_v === 7 || P.sec_v === 8)) rebaseRails(P, P.sec_v === 7 ? '_railV1' : '_railV2');
   state.secSigV = undefined; state.secSel = null;
   if (P.section_pts) P.section_pts = P.section_pts.filter((c) => !(c.n && !c.e));   // a section opened and never shaped                       // control points unless they were switched off
   renderBottomTable();
@@ -2278,7 +2279,7 @@ function fitPtsNow(P, b, which) {
   }
   if (which.includes('sections') && !P.section_pts) {
     // sections are built from the settings; shaping one with control points (Edit here) adds its change on top
-    P.section_pts = []; P.sec_v = 8;
+    P.section_pts = []; P.sec_v = 9;
   }
   if (which.includes('profile') && !P.rocker_pts) {
     const f = fitProfilePts(pr.x, pr.zb, pr.traw, p.length);
@@ -3338,21 +3339,22 @@ function rebaseSecs(P) {
     const q = { ...P, section_pts: null }, b = buildBoard(q);
     for (const c of P.section_pts) { const o = secShapeAt(b, c.x); c.r = { u: o.u.map((v) => +v.toFixed(5)), v: o.v.map((v) => +v.toFixed(5)) }; delete c.s; }
   } catch (e) { console.error(e); }
-  P.sec_v = 8;
+  P.sec_v = 9;
 }
-/** Round 49: hard rails' apex comes down toward thin ends and their upper rail rolls rounder. Each shaped section's
+/** Round 49: hard rails' apex comes down toward thin ends and their upper rail rolls rounder; round 51: rail fullness
+ *  works on the rail itself. Each shaped section's
  *  reference moves by just what that changed the settings' section there, so its change is the same as before and the
  *  board at a shaped section is still exactly what it was (tools and all). */
-function rebaseRails(P) {
+function rebaseRails(P, flag = '_railV1') {
   try {
-    const q = { ...P, section_pts: null }, bNew = buildBoard(q), bOld = buildBoard({ ...q, _railV1: true });
+    const q = { ...P, section_pts: null }, bNew = buildBoard(q), bOld = buildBoard({ ...q, [flag]: true });
     for (const c of P.section_pts) {
       if (!c.r) continue;
       const a = secShapeAt(bNew, c.x), o = secShapeAt(bOld, c.x);
       c.r = { u: c.r.u.map((v, i) => +(v + a.u[i] - o.u[i]).toFixed(5)), v: c.r.v.map((v, i) => +(v + a.v[i] - o.v[i]).toFixed(5)) };
     }
   } catch (e) { console.error(e); }
-  P.sec_v = 8;
+  P.sec_v = 9;
 }
 const SEC_SKIP = new Set(['outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'tools', 'deck_contours', 'swallow_rail', 'marks', 'anchors', 'handles', 'slices', 'target_volume', 'lock_volume']);
 const secSig = (P) => JSON.stringify(Object.keys(P).sort().filter((k) => !SEC_SKIP.has(k) && !PTS_KEYS.includes(k) && !PROFILE_KEYS.includes(k)).map((k) => [k, P[k]]));

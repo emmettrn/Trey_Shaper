@@ -1,35 +1,43 @@
 /**
  * Fin marks: where the fins go, drawn as pencil lines on the bottom (and in plan) to see the setup. Not fins
- * themselves: no fin boxes or plugs, no foil, no cant. A fin is placed by the front of its base: inches up from the
- * tail, inches in from the rail (a side fin; a centre fin sits on the stringer), its toe in degrees (the front turned
- * in toward the stringer) and its base length. A side fin comes as a pair, mirrored on both rails.
+ * themselves: no fin boxes or plugs, no foil, no cant. A fin is placed by the rear of its base: inches up from the
+ * tail, inches in from the rail (a side fin; a centre fin sits on the stringer), its toe in inches (how much closer to
+ * the stringer its front is than its rear) and its base length. A side fin comes as a pair, mirrored on both rails.
  * No DOM: runs in the browser and in Node.
  */
 
 export const FIN_SETUPS = {
-  single: { label: 'Single', fins: [{ side: 'center', x: 11, rail: 0, toe: 0, len: 6 }] },
-  twin: { label: 'Twin', fins: [{ side: 'pair', x: 10.5, rail: 1.25, toe: 3, len: 5 }] },
-  thruster: { label: 'Thruster', fins: [{ side: 'pair', x: 11.125, rail: 1.25, toe: 3, len: 4.375 }, { side: 'center', x: 8, rail: 0, toe: 0, len: 4.5 }] },
-  quad: { label: 'Quad', fins: [{ side: 'pair', x: 11, rail: 1.25, toe: 3, len: 4.375 }, { side: 'pair', x: 5.5, rail: 1.5, toe: 1.5, len: 4 }] },
-  twinzer: { label: 'Twinzer', fins: [{ side: 'pair', x: 9.5, rail: 1, toe: 3, len: 4.25 }, { side: 'pair', x: 13, rail: 0.875, toe: 3, len: 2.5 }] },
-  bonzer: { label: 'Bonzer', fins: [{ side: 'center', x: 9, rail: 0, toe: 0, len: 4.5 }, { side: 'pair', x: 12, rail: 1.5, toe: 6, len: 6 }] },
-  two_plus_one: { label: '2+1', fins: [{ side: 'center', x: 10.5, rail: 0, toe: 0, len: 5 }, { side: 'pair', x: 11, rail: 1, toe: 3, len: 3 }] },
+  single: { label: 'Single', fins: [{ side: 'center', x: 6, rail: 0, toe: 0, len: 6 }] },
+  twin: { label: 'Twin', fins: [{ side: 'pair', x: 6, rail: 1.25, toe: 0.25, len: 5 }] },
+  thruster: { label: 'Thruster', fins: [{ side: 'pair', x: 7, rail: 1.125, toe: 0.25, len: 4.375 }, { side: 'center', x: 3.5, rail: 0, toe: 0, len: 4.5 }] },
+  quad: { label: 'Quad', fins: [{ side: 'pair', x: 7, rail: 1.125, toe: 0.25, len: 4.375 }, { side: 'pair', x: 2.75, rail: 1.375, toe: 0.125, len: 4 }] },
+  twinzer: { label: 'Twinzer', fins: [{ side: 'pair', x: 5.5, rail: 1, toe: 0.25, len: 4.25 }, { side: 'pair', x: 10.5, rail: 0.875, toe: 0.25, len: 2.5 }] },
+  bonzer: { label: 'Bonzer', fins: [{ side: 'center', x: 4, rail: 0, toe: 0, len: 4.5 }, { side: 'pair', x: 6.5, rail: 1.5, toe: 0.5, len: 6 }] },
+  two_plus_one: { label: '2+1', fins: [{ side: 'center', x: 5, rail: 0, toe: 0, len: 5 }, { side: 'pair', x: 8, rail: 1, toe: 0.25, len: 3 }] },
 };
 
 const num = (v, d, lo, hi) => (Number.isFinite(+v) && v !== null ? Math.min(Math.max(+v, lo), hi) : d);
-/** The fins as saved (P.fins = { setup, list }), checked: unknown values fall back, numbers kept in range. */
+/** The fins as saved (P.fins = { setup, list, v }), checked: unknown values fall back, numbers kept in range. v 2 (round
+ *  51): a fin is placed by the rear of its base and its toe is in inches; the marks of round 50 (by the front, toe in
+ *  degrees) are turned into that. */
 export function cleanFins(f, L = 96) {
-  const list = Array.isArray(f?.list) ? f.list : [];
+  let list = Array.isArray(f?.list) ? f.list : [];
+  if (list.length && f?.v !== 2) list = list.map((q) => {
+    const th = ((+q?.toe || 0) * Math.PI) / 180, len = +q?.len || 4.5;
+    return { ...q, x: (+q?.x || 10) - len * Math.cos(th), toe: q?.side === 'center' ? 0 : len * Math.sin(th) };
+  });
   return {
-    setup: typeof f?.setup === 'string' ? f.setup : 'none',
-    list: list.slice(0, 12).map((q) => ({
-      side: q?.side === 'center' ? 'center' : 'pair',
-      x: num(q?.x, 10, 0.5, L - 1), rail: num(q?.rail, 1, 0, 12), toe: num(q?.toe, 0, -15, 15), len: num(q?.len, 4.5, 0.5, 14),
-    })),
+    setup: typeof f?.setup === 'string' ? f.setup : 'none', v: 2,
+    list: list.slice(0, 12).map((q) => {
+      const len = num(q?.len, 4.5, 0.5, 14);
+      return { side: q?.side === 'center' ? 'center' : 'pair', x: num(q?.x, 6, 0, L - 1), rail: num(q?.rail, 1, 0, 12), toe: num(q?.toe, 0, -0.5 * len, 0.5 * len), len };
+    }),
   };
 }
 
-/** Each fin's base in plan, [[x, y] front, [x, y] back] (inches; x from the tail, y across, + on one rail). */
+/** Each fin's base in plan, [[x, y] front, [x, y] rear] (inches; x from the tail, y across, + on one rail). A fin is
+ *  placed by the rear of its base: x up from the tail, and (a side fin) rail in from the outline there; toe is how much
+ *  closer to the stringer its front sits than its rear (inches). */
 export function finBases(board, fins) {
   const pr = board._profiles, L = board.params.length, out = [];
   const half = (xq) => {
@@ -37,10 +45,9 @@ export function finBases(board, fins) {
     const f = Math.min(Math.max((xq - xs[i]) / Math.max(xs[i + 1] - xs[i], 1e-9), 0), 1); return pr.h[i] + f * (pr.h[i + 1] - pr.h[i]);
   };
   for (const q of cleanFins(fins, L).list) {
-    const th = (q.toe * Math.PI) / 180, dx = q.len * Math.cos(th), dy = q.len * Math.sin(th);
-    if (q.side === 'center') { out.push([[q.x, 0], [q.x - q.len, 0]]); continue; }
-    const yf = Math.max(half(q.x) - q.rail, 0);
-    for (const s of [1, -1]) out.push([[q.x, s * yf], [q.x - dx, s * (yf + dy)]]);   // toe in: the front sits nearer the stringer
+    if (q.side === 'center') { out.push([[q.x + q.len, 0], [q.x, 0]]); continue; }
+    const yr = Math.max(half(q.x) - q.rail, 0), dx = Math.sqrt(Math.max(q.len * q.len - q.toe * q.toe, 0));
+    for (const s of [1, -1]) out.push([[q.x + dx, s * Math.max(yr - q.toe, 0)], [q.x, s * yr]]);
   }
   return out;
 }

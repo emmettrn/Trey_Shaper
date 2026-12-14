@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=63';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=64';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -106,7 +106,7 @@ export function paramsFromDict(d = {}) {
   const base = { ...DEFAULTS };
   for (const k of Object.keys(DEFAULTS)) if (k in d) base[k] = d[k];
   base.tools = Array.isArray(d.tools) ? d.tools : [];      // concave tools (newer than the generated defaults)
-  for (const k of ['rail_tuck_nose', 'rail_tuck_tail', 'hard_edge', 'rail_reach_nose', 'rail_reach_tail', 'swallow_round', 'swallow_rail', 'deck_contours', 'curve_v', 'deck_flat', 'diamond_depth', 'deck_flat_corner', 'deck_flat_in', 'nose_beak', 'nose_beak_pos', 'outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'wings', 'wing_pos', 'wing_depth', 'wing_len', 'wing_count', 'wing_spacing', 'wing_list', 'concave_width', 'hard_edge_nose', '_railV1']) if (k in d) base[k] = d[k];   // rail tucks (newer too)
+  for (const k of ['rail_tuck_nose', 'rail_tuck_tail', 'hard_edge', 'rail_reach_nose', 'rail_reach_tail', 'swallow_round', 'swallow_rail', 'deck_contours', 'curve_v', 'deck_flat', 'deck_flat_reach', 'diamond_depth', 'deck_flat_corner', 'deck_flat_in', 'nose_beak', 'nose_beak_pos', 'outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'wings', 'wing_pos', 'wing_depth', 'wing_len', 'wing_count', 'wing_spacing', 'wing_list', 'concave_width', 'hard_edge_nose', '_railV1', '_railV2']) if (k in d) base[k] = d[k];   // rail tucks (newer too)
   const L = base.length;
   const xl = L / 2 + base.rocker_low_point, xt = L / 2 + base.thickness_point_offset;
   for (const [side, nose] of [['nose', true], ['tail', false]]) {
@@ -208,6 +208,8 @@ export function validated(src) {
   clamp('nose_beak_pos', 0.25, 5);
   if (!Number.isFinite(p.deck_flat)) p.deck_flat = 0;
   clamp('deck_flat', 0, 1);
+  if (!Number.isFinite(p.deck_flat_reach)) p.deck_flat_reach = 1;   // older designs: the flat deck runs nose to tail
+  clamp('deck_flat_reach', 0, 1);
   if (!Number.isFinite(p.swallow_rail)) p.swallow_rail = 0;     // older designs: a square wall inside the cut
   clamp('swallow_rail', 0, 1);
   for (const n of ['rail_fullness', 'deck_dome', 'rail_hardness_nose', 'rail_hardness_tail', 'rail_reach_nose', 'rail_reach_tail']) clamp(n, 0, 1);
@@ -1124,6 +1126,9 @@ function sectionShape(p, x, d, t) {
     ar: railApexAt(p, x, t, g('rail_apex_in'), g('rail_apex')),
     // a hard rail's upper rail rolls down rounder (a full, boxy rail face is what makes a hard rail look up and square)
     ed: 1.7 + 1.4 * clip(p.rail_fullness + g('rail_fullness'), 0, 1) - (p._railV1 ? 0 : 0.5) * clip(railTuckAt(p, x).hard + g('edge'), 0, 1),
+    // rail fullness itself (round 51 on: it mostly shapes the rail, the last 2 1/2" in from the outline above and below
+    // the apex; the deck across the board only follows it a little)
+    rf: clip(p.rail_fullness + g('rail_fullness'), 0, 1), railV2: !!(p._railV1 || p._railV2),
     // the bottom of the rail: tuck (inches in from the apex to the flat bottom) and edge (0 = soft, 1 = a hard corner)
     tuck: clip(railTuckAt(p, x).w + g('rail_tuck_in'), 0, 4),
     hard: clip(railTuckAt(p, x).hard + g('edge'), 0, 1),
@@ -1804,11 +1809,22 @@ function pinchRail(sh, zApex, td, tb, yi, hi, Y, Z) {
  * and the rail apex (1). aux, if given, also receives the section before the anchor
  * points (Y0, Z0), rho, the normals and the two arc lengths.
  */
-/** A beak nose: the thickness factor from nose_beak_pos in from the nose (1 behind it, down to 0.3 at the tip). */
+/** How much of the flat deck there is at x (1 = all of it): full from the nose back to where it starts blending out, then
+ *  easing to none; the blend is a third of the board long and centred reach * L back from the nose (blends out
+ *  entirely past the tail at 1, never there at 0). */
+export function deckFlatReach(p, x) {
+  const r = p.deck_flat_reach ?? 1, L = p.length, B = 0.35 * L;
+  if (r >= 0.999) return 1;
+  if (r <= 0.001) return 0;
+  const end = r * (L + B), d = L - x;                      // d: inches back from the nose
+  return 1 - smoother(clip((d - (end - B)) / B, 0, 1));
+}
+/** A beak nose: the thickness factor from nose_beak_pos in from the nose (1 behind it, down to 0.3 at the tip). It
+ *  starts level (no corner where the beak begins, so the stringer and the rail bands bend into it smoothly). */
 function beakF(p, x) {
   if (!p.nose_beak || !(x > p.length - p.nose_beak_pos)) return 1;
   const sB = (x - (p.length - p.nose_beak_pos)) / p.nose_beak_pos;
-  return 1 - 0.7 * sB ** 1.25;
+  return 1 - 0.7 * sB * sB;
 }
 /* ---------------------------------------------------------------------------
    Cross sections as control points (Shape3D's couples): a few sections along the board, each one curve from the
@@ -2288,7 +2304,9 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   // nose, in to the stringer where the beak starts (the flat fades into the beak's usual deck there). A corner further
   // in makes a longer bevel and a lower, softer rail (foam comes out of the corners); deck_flat mixes this with the
   // usual curve. (a classic fish deck)
-  let fl = p.deck_flat ?? 0, fc = 0;
+  // how far the flat deck reaches back from the nose (deck_flat_reach): 1 = nose to tail; less, and it blends out
+  // gradually into the usual rolled deck, the blend centred at that share of the way back (a half: about the middle)
+  let fl = (p.deck_flat ?? 0) * deckFlatReach(p, xi), fc = 0;
   const rF = 1.25 + 0.5 * (sh.ed - 1.7) / 1.4;
   if (fl > 0) {
     const wq = Math.max(hi - yi, 1e-6), c = p.deck_flat_in ?? 2, k = 0.6;
@@ -2316,16 +2334,32 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   const kB = p.nose_beak && fl > 0 ? smoother((xi - (p.length - p.nose_beak_pos - 14)) / 10) : 0;
   const kF = (0.025 + 0.04 * (1 - fl)) * (1 - 0.75 * kB);
   const flatDeck = (eta) => { const u = (eta - fc) / (1 - fc), pr = Math.max(1 - u, 0) ** (1 / rF); return -kF * Math.log(Math.exp(-pr / kF) + Math.exp(-1 / kF)); };
+  // rail fullness works on the rail itself: over the last Rz in from the outline (2 1/2", less on a narrow section)
+  // the deck curve hands over to the rail's own curve, from where it is at Rz in down to the apex: fuller = rounder
+  // (past a quarter ellipse, standing up at the apex), less full = comes down into the apex at an angle (angular). The
+  // deck across the board keeps a middling curve that only follows the slider a little
+  const rfN = sh.rf ?? 0.5, oldRail = sh.railV2 || sh.rf === undefined;
+  const eBody = oldRail ? ed : ed + (2.35 + 0.3 * rfN - ed) * 0.85;
+  const Rz = Math.min(2.5, 0.45 * hs), yIn = hs - Rz, rR = 1.1 + 1.5 * rfN;
+  const Sb = (yq) => (1 - Math.min(Math.max(yq, 0) / hs, 1) ** eBody) ** (1 / eBody), SIn = Sb(yIn);
+  const s0 = Rz > 1e-3 ? (Sb(yIn + 0.01 * Rz) - Sb(yIn - 0.01 * Rz)) / 0.02 : 0;   // the deck's slope where the rail takes over (per share of Rz)
   for (let k = 0; k < KA; k++) {
-    const eK = ed;
+    const eK = oldRail ? ed : eBody;
     const yraw = hi * TH_COS[k] ** (2 / eK), eta = clip(yraw / hs, 0, 1);
     Y[k] = yi + (yraw * (hi - yi)) / hs;
-    const S0 = TH_SIN[k] ** (2 / eK);
+    let S0 = TH_SIN[k] ** (2 / eK);
+    if (!oldRail && yraw > yIn && Rz > 1e-3) {
+      // leaves the deck at the deck's own slope (no shoulder), then rounds down to the apex
+      const u = clip((yraw - yIn) / Rz, 0, 1);
+      S0 = Math.max(SIn * (1 - u * u) ** (1 / rR) + s0 * u * (1 - u) ** 2, 0);   // rR 2: a quarter ellipse; more: fuller; less: comes into the apex at an angle
+    }
     let H = td * (fl > 0 ? (1 - fl) * S0 + fl * Math.min(flatDeck(eta), 1) : S0) * (1 - 0.7 * dome * eta * eta);
     if (dc || dtl) H = deckShape(dc, dtl, H, td, Math.abs(Y[k]), hi);
     if (bevel) { const zf = zApex - tb + contour(yraw); Z[k] = zApex + H - (zApex + H - zf) * bevel(Y[k]); }
     else Z[k] = zApex + H;
-    if (dropB > 0) Z[k] -= dropB * (1 - eta * eta);     // flat at the stringer, easing out across the deck into the rail
+    // the beak's drop is a ridge: most along the stringer, falling off across the deck so the rail bands run on into the
+    // beak's sides (a corner the bands blend into, not a crease across the whole deck)
+    if (dropB > 0) Z[k] -= dropB * (1 - eta) ** 2 * (1 + 2 * eta);
   }
   // the bottom: from the apex down and in around the rail to the edge (the tuck, w in from the apex),
   // then the flat bottom (with its contours and concave tools) in to the stringer. Soft: a quarter
@@ -2350,7 +2384,8 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   const tool = (yr) => (tl ? toolLift(tl, yi + (yr * (hi - yi)) / hs) : 0);
   // a wide soft tuck under a low apex (a nose tuck) would make the quarter ellipse turn up in a tiny radius right
   // at the apex (a pinched rail): there it gets boxier (a superellipse), so it turns up sooner and the rail stays round
-  const nT = 2 + clip(0.25 * (w / Math.max(tb, 1e-6) - 1), 0, 0.8);
+  // (and below the apex, rail fullness rounds the turn under too: fuller = rounder, less full = more pinched)
+  const nT = 2 + clip(0.25 * (w / Math.max(tb, 1e-6) - 1), 0, 0.8) + (sh.railV2 || sh.rf === undefined ? 0 : 0.9 * ((sh.rf ?? 0.5) - 0.5));
   // where the bottom is rolled or veed out at the rail edge, a soft tuck runs into it with no bend at the join (it
   // eases in rather than finishing on a radius), so the rail and the roll read as one continuous bottom curve
   // (a soft tuck is a plain quarter ellipse, apex to edge: it leaves the apex round and arrives at the edge level, so
