@@ -1128,11 +1128,12 @@ export const GROUPS = [
       },
       {
         "key": "nose_thickness",
-        "label": "Nose tip thickness",
+        "label": "Nose thickness, 1\" in",
         "min": 0.3,
         "max": 2.0,
         "step": 0.0625,
-        "unit": "in"
+        "unit": "in",
+        "help": "measured 1\" back from the tip; the last inch closes down to a thin edge"
       },
       {
         "key": "nose_thickness_12",
@@ -1157,7 +1158,8 @@ export const GROUPS = [
         "min": 0.3,
         "max": 2.5,
         "step": 0.0625,
-        "unit": "in"
+        "unit": "in",
+        "help": "at the tail end; on a pin, round or diamond tail, 1\" up from the tip"
       },
       {
         "key": "thickness_point_offset",

@@ -63,11 +63,13 @@ GROUPS = [
     {
         "name": "Foil",
         "fields": [
-            dict(key="nose_thickness", label="Nose tip thickness", min=0.3, max=2.0, step=0.0625, unit="in"),
+            dict(key="nose_thickness", label="Nose thickness, 1\" in", min=0.3, max=2.0, step=0.0625, unit="in",
+                 help="measured 1\" back from the tip; the last inch closes down to a thin edge"),
             dict(key="nose_thickness_12", label="Thickness 12\" from nose", min=0.5, max=3.5, step=0.0625, unit="in",
                  help="higher carries foam toward the nose"),
             dict(key="tail_thickness_12", label="Thickness 12\" from tail", min=0.5, max=3.5, step=0.0625, unit="in"),
-            dict(key="tail_thickness", label="Tail thickness", min=0.3, max=2.5, step=0.0625, unit="in"),
+            dict(key="tail_thickness", label="Tail thickness", min=0.3, max=2.5, step=0.0625, unit="in",
+                 help="at the tail end; on a pin, round or diamond tail, 1\" up from the tip"),
             dict(key="thickness_point_offset", label="Thick point from center", min=-12, max=12, step=0.25, unit="in"),
         ],
     },

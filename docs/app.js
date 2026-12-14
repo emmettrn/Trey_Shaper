@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight } from './geometry.js?v=62';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=62';
-import { importS3dx, setSectionAt } from './s3dx.js?v=62';
-import { exportS3dx } from './s3dxout.js?v=62';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=62';
-import { fitBlanks, blankInBoard } from './blanks.js?v=62';
-import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=62';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight } from './geometry.js?v=63';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=63';
+import { importS3dx, setSectionAt } from './s3dx.js?v=63';
+import { exportS3dx } from './s3dxout.js?v=63';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=63';
+import { fitBlanks, blankInBoard } from './blanks.js?v=63';
+import { FIN_SETUPS, cleanFins, finBases, bottomZ } from './fins.js?v=63';
+import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=63';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -95,7 +96,7 @@ function buildControls() {
     }
     if (g.name === 'Foil') det.querySelector('.fields').appendChild(buildDeckBox());
     root.appendChild(det);
-    if (g.name === 'Bottom') root.appendChild(buildBlankGroup());
+    if (g.name === 'Bottom') { root.appendChild(buildBlankGroup()); root.appendChild(buildFinGroup()); }
   });
 }
 
@@ -120,6 +121,77 @@ function buildBlankGroup() {
     state.blankPick = decodeURIComponent(r.dataset.blank); updateBlanks(true);
   });
   return det;
+}
+/* ---- fins: pencil marks for the fin setup (on the bottom in 3D, and in plan) ---- */
+function buildFinGroup() {
+  const det = document.createElement('details');
+  det.className = 'group'; det.id = 'fin-group';
+  det.innerHTML = `<summary>Fins</summary><div class="fields">
+    <div class="help">Marks where the fins go, as pencil lines on the bottom (and in plan), to see the setup. Pick a setup
+      or add fins one by one. Each is placed by the front of its base: inches up from the tail, inches in from the rail
+      (a pair sits on both rails; a centre fin on the stringer), its toe in degrees (front turned in toward the stringer)
+      and its base length.</div>
+    <label class="fin-setup">Setup <select id="fin-setup"><option value="none">None</option>${Object.entries(FIN_SETUPS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}<option value="custom">Custom</option></select></label>
+    <div class="fin-head"><span>Fin</span><span>Front from tail</span><span>From rail</span><span>Toe °</span><span>Base</span><span></span></div>
+    <div id="fin-rows" class="fin-rows"></div>
+    <button type="button" class="ghost" id="fin-add">+ Add a fin</button></div>`;
+  const P = () => state.params;
+  const commit = () => { saveLocal(); histCommit(); drawPanels(); updateFins3D(state.board); };
+  det.querySelector('#fin-setup').addEventListener('change', (e) => {
+    const k = e.target.value;
+    if (k === 'custom') { P().fins = { ...(P().fins || { list: [] }), setup: 'custom' }; }
+    else P().fins = k === 'none' ? { setup: 'none', list: [] } : { setup: k, list: structuredClone(FIN_SETUPS[k].fins) };
+    renderFinRows(); commit();
+  });
+  det.querySelector('#fin-add').addEventListener('click', () => {
+    const f = cleanFins(P().fins, P().length);
+    f.list.push({ side: 'pair', x: 10, rail: 1, toe: 3, len: 4.375 }); f.setup = 'custom';
+    P().fins = f; renderFinRows(); commit();
+  });
+  const rows = det.querySelector('#fin-rows');
+  rows.addEventListener('change', (e) => {
+    const r = e.target.closest('[data-fin]'); if (!r) return;
+    const f = cleanFins(P().fins, P().length), q = f.list[+r.dataset.fin], k = e.target.dataset.k;
+    if (!q) return;
+    if (k === 'side') q.side = e.target.value;
+    else { const v = parseVal(e.target.value); if (!Number.isFinite(v)) { toast(`Could not read "${e.target.value}".`); renderFinRows(); return; } q[k] = v; }
+    f.setup = 'custom'; P().fins = cleanFins(f, P().length); renderFinRows(); commit();
+  });
+  rows.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-del]'); if (!b) return;
+    const f = cleanFins(P().fins, P().length); f.list.splice(+b.dataset.del, 1); f.setup = 'custom';
+    P().fins = f; renderFinRows(); commit();
+  });
+  return det;
+}
+function renderFinRows() {
+  const det = $('#fin-group'); if (!det) return;
+  const f = cleanFins(state.params.fins, state.params.length);
+  det.querySelector('#fin-setup').value = f.list.length ? f.setup : 'none';
+  const inp = (i, k, v, dis) => `<input data-k="${k}" inputmode="decimal" value="${k === 'toe' ? (+v.toFixed(2)) : fracIn(v)}"${dis ? ' disabled' : ''} aria-label="${k}">`;
+  det.querySelector('#fin-rows').innerHTML = f.list.map((q, i) => `<div class="fin-row" data-fin="${i}">
+      <select data-k="side" aria-label="Pair or centre"><option value="pair"${q.side === 'pair' ? ' selected' : ''}>Pair</option><option value="center"${q.side === 'center' ? ' selected' : ''}>Centre</option></select>
+      ${inp(i, 'x', q.x)}${inp(i, 'rail', q.rail, q.side === 'center')}${inp(i, 'toe', q.toe, q.side === 'center')}${inp(i, 'len', q.len)}
+      <button type="button" class="ghost" data-del="${i}" title="Remove this fin" aria-label="Remove this fin">×</button></div>`).join('');
+}
+const FIN_COLOR = 'rgba(40,40,44,0.9)';
+const finGroup = new THREE.Group();
+const finMat = new THREE.MeshBasicMaterial({ color: 0x2c2c30, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+/** The fin marks on the 3D board: a thin pencil strip (about 3/32" wide) lying on the bottom along each fin's base. */
+function updateFins3D(data) {
+  finGroup.children.forEach((c) => c.geometry.dispose()); finGroup.clear();
+  if (!data || !data._profiles) return;
+  const bases = finBases(data, state.params.fins), L = data.params.length, w = 0.06, N = 12;
+  for (const [[xa, ya], [xb, yb]] of bases) {
+    const dx = xb - xa, dy = yb - ya, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, pos = [], idx = [];
+    for (let k = 0; k <= N; k++) {
+      const t = k / N, x0 = xa + dx * t, y0 = ya + dy * t;
+      for (const s of [-1, 1]) { const xq = x0 + s * w * nx, yq = y0 + s * w * ny; pos.push(xq - L / 2, bottomZ(data, xq, yq) - 0.03, -yq); }   // just under the bottom (and the stringer strip)
+      if (k) { const a = 2 * (k - 1); idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    finGroup.add(new THREE.Mesh(g, finMat));
+  }
 }
 let blankKey = '';
 function updateBlanks(force = false) {
@@ -1551,7 +1623,7 @@ const ring = new THREE.LineLoop(new THREE.BufferGeometry(),
   new THREE.LineBasicMaterial({ color: 0xb48cff, transparent: true, opacity: 0.95, depthTest: false }));
 ring.renderOrder = 5;
 ring.visible = false;
-const boardGroup = new THREE.Group().add(boardMesh, wireMesh, ribs, stringerGroup, ring, bayLights);   // turns over as one for the Bottom view
+const boardGroup = new THREE.Group().add(boardMesh, wireMesh, ribs, stringerGroup, ring, bayLights, finGroup);   // turns over as one for the Bottom view
 scene.add(boardGroup);
 let flipNow = 0;                                        // current turn-over angle, eased toward 0 or pi
 
@@ -1690,6 +1762,7 @@ function updateMesh(data) {
   wireMesh.geometry.dispose();
   wireMesh.geometry = g;
   buildRibs(data);
+  updateFins3D(data);
   ground.position.y = g.boundingBox.min.y - 0.02;
 
   // wood stringer on deck and bottom
@@ -2551,6 +2624,13 @@ function drawPlan(v, data) {
   const s = data.curves.stringer;
   ctx.setLineDash([4, 4]); ctx.strokeStyle = COLORS.wood; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(v.X(s.x[0]), v.Y(0)); ctx.lineTo(v.X(s.x[s.x.length - 1]), v.Y(0)); ctx.stroke();
+  // fin marks (pencil lines along each fin's base)
+  ctx.setLineDash([]);
+  if (state.board) {
+    ctx.save(); ctx.strokeStyle = 'rgba(205,205,212,0.95)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+    for (const [[xa, ya], [xb, yb]] of finBases(state.board, state.params.fins)) { ctx.beginPath(); ctx.moveTo(v.X(xa), v.Y(ya)); ctx.lineTo(v.X(xb), v.Y(yb)); ctx.stroke(); }
+    ctx.restore();
+  }
 
   // 12" stations and wide point
   const xw = L / 2 + p.wide_point_offset;
@@ -3440,6 +3520,7 @@ function render(data) {
   bottomUI.rows?.querySelectorAll('.brow').forEach((el) => { if (!el.contains(document.activeElement)) el._paint?.(); });
   syncClearButtons();
   updateBlanks();
+  if (!$('#fin-group')?.contains(document.activeElement)) renderFinRows();
   showRing(data, false);
   const s = data.stats;
   $('#s-vol').textContent = s.volume_l.toFixed(2);

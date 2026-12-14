@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=62';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=63';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -2559,8 +2559,31 @@ function buildMesh(p, tScale) {
   }
   const zb = Float64Array.from(zb0, (v, i) => v + dz[i]);
   const traw = Float64Array.from(foil0, (v, i) => Math.max(v + dt[i], 0.15 * v));
+  // a tip that closes (the nose, a pin, round or diamond tail): its thickness is the one typed 1" in from the tip, and
+  // in that last inch the deck comes down onto the bottom (which keeps its rocker, so the typed tip rocker holds) and
+  // closes on a thin edge, instead of ending on a flat face the typed thickness tall: no nub, no boxy nose
+  const tRaw = Float64Array.from(foil0, (v, i) => Math.max(v + dt[i], 0.15 * v) * tScale);
+  const ends = [];
+  for (const [iE, dir] of [[n - 1, -1], [0, 1]]) {
+    if (h[iE] >= 1e-3) continue;
+    const xE = x[iE], t1 = interp(xE + dir, x, tRaw);
+    ends.push({ xE, delta: tRaw[iE] - t1 });
+  }
+  const endAdj = (i) => {                                // [thickness change, bottom lift] at station i
+    let dtq = 0, f = 1;
+    for (const e of ends) {
+      const d = Math.abs(x[i] - e.xE);
+      if (d >= 4) continue;
+      dtq += e.delta * (d <= 1 ? 1 : smoother((4 - d) / 3));          // the typed tip thickness lands exactly 1" in
+      if (d < 1) f *= Math.sqrt(Math.max(1 - (1 - d) ** 2, 0));      // and closes on a quarter ellipse in the last inch
+    }
+    return [dtq, f];
+  };
+  const zbLift = new Float64Array(n);
   const t = Float64Array.from(foil0, (v, i) => {
-    const ti = Math.max(v + dt[i], 0.15 * v) * tScale;
+    const [dtq, fEnd] = endAdj(i), tFull = Math.max(tRaw[i] + dtq, 0.05);
+    const ti = tFull * fEnd;
+    zbLift[i] = 0;
     let tq = ti * Math.tanh((3 * h[i]) / Math.max(ti, 1e-9));   // pinch only right where the outline closes (the tip stays a small rounded nub, like Shape3D's)
     // and the tip itself rounds over in side view, the deck coming down to the bottom on a quarter ellipse over the
     // last stretch (about two and a half times the thickness there), so the nose (and a pin or round tail) finishes
@@ -2568,21 +2591,14 @@ function buildMesh(p, tScale) {
     // (where the outline is already narrow: a round nose, still wide there, keeps its usual pinch at the rail)
     const tipRound = (d) => { const R = clip(2.5 * ti, 0.75, 2.5); if (d >= R) return 1; const g = clip(1 - h[i] / (2 * R), 0, 1); return 1 - g * (1 - Math.sqrt(Math.max(1 - (1 - d / R) ** 2, 0))); };
 
-    if (h[0] < 1e-3) tq *= tipRound(x[i] - x[0]);
+    if (h[0] < 1e-3 && !ends.length) tq *= tipRound(x[i] - x[0]);
     // a beak nose: from nose_beak_pos in from the nose the deck turns down toward the tip (the bottom stays)
     tq *= beakF(p, x[i]);
     return tq;
   });
   // the nose's front: the rail wraps round it, so in side view the deck and the bottom close onto each other over
   // about the tip's thickness, meeting half way (no flat face at the front of a round nose)
-  {
-    const tTip = interp(x[n - 1] - 0.3, x, t), R = clip(1.0 * tTip, 0.2, 0.5);
-    for (let i = 0; i < n; i++) {
-      const dn = x[n - 1] - x[i]; if (dn >= R || h[i] < 1e-6) continue;
-      const f = 1 - Math.sqrt(Math.max(1 - (1 - dn / R) ** 2, 0)), c = 0.5 * t[i] * f;
-      zb[i] += c; t[i] -= 2 * c;
-    }
-  }
+  for (let i = 0; i < n; i++) zb[i] += zbLift[i];
   const notch = notchHalfWidth(p, x, arms.swallow);
   const keep = TAIL_TYPES[p.tail_type].notch ? 0.95 + 0.046 * (1 - (p.swallow_tip ?? 1)) : 0.95;   // pointed swallow tips: the cut runs right out
   const yin = Float64Array.from(notch, (v, i) => Math.min(v, h[i] * keep));
@@ -2620,9 +2636,14 @@ function buildMesh(p, tScale) {
     const zMax = Math.max(...Array.from({ length: M - Math.round(0.45 * M) }, (_, q) => Z[i * M + Math.round(0.45 * M) + q]));
     for (let m = 0; m < Math.round(0.45 * M); m++) Z[i * M + m] = Math.max(Z[i * M + m], zMax);
   }
-  for (const [i, j] of [[n - 1, n - 2], [0, 1]]) {
+  for (const [i, j, k] of [[n - 1, n - 2, n - 3], [0, 1, 2]]) {
     if (h[i] >= 1e-6 || h[j] < 1e-6) continue;
-    const mid = 0.5 * (Z[j * M] + Z[j * M + M - 1]);
+    // a hard-edged end (a diamond or pin tail with Hard edge on, or a hard nose) closes on the bottom line, carried
+    // straight out: the bottom releases cleanly off the tip and the deck comes down to meet it (no last-hair kick up
+    // to half way up the rail)
+    const hardEnd = railTuckAt(p, x[i]).hard > 0.5;
+    const zbJ = Z[j * M + M - 1], zbK = Z[k * M + M - 1], run = (x[i] - x[j]) / ((x[j] - x[k]) || 1e-9);
+    const mid = hardEnd ? zbJ + (zbJ - zbK) * run : 0.5 * (Z[j * M] + Z[j * M + M - 1]);
     for (let m = 0; m < M; m++) Z[i * M + m] = mid;
   }
 

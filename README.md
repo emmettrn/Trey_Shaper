@@ -491,8 +491,16 @@ looks down on its bottom, the others set it deck up again.
   with it, so a board from a few numbers curves one way, nose to tail.
 - **Shape3D cross sections.** The export adds cross sections wherever Shape3D's blend between them would stray more
   than about 1/32" from the board (concaves and vees coming in, venturis, nose and tail decks, rails shaped by hand),
-  so the stringer's lift no longer carries out to the rails and kinks the rail rocker. Sections get up to three more
-  points along the bottom where a double concave or venturi needs them.
+  so the stringer's lift no longer carries out to the rails and kinks the rail rocker. Each section has five points
+  (Shape3D takes no more), so a double concave or venturi is smoothed over there; Shape3D's own tools put it back.
+- **Tips.** The nose thickness (and a pin, round or diamond tail's) is measured 1" back from the tip; in that last
+  inch the deck comes down onto the bottom and closes on a thin edge, so the tip has no nub or flat face. The bottom
+  keeps its rocker, so the tip rocker holds. A hard-edged pointed end closes on the bottom line, carried straight out:
+  the bottom releases off the tail with no last-hair kick up.
+- **Fins.** Under Bottom, Fins marks the setup as pencil lines on the bottom (3D) and in plan: pick single, twin,
+  thruster, quad, twinzer, bonzer or 2+1, or add fins one by one. Each is placed by the front of its base: inches up
+  from the tail, inches in from the rail (a pair sits on both rails; a centre fin on the stringer), toe in degrees,
+  and base length. Marks only: no fin boxes or 3D fins yet.
 - **Phones.** The 3D view and the graphs stay at the top of the screen while the settings scroll under them, so a
   change shows as it is made. Plan, Profile and Sections are three tabs; the 3D view's buttons sit along its top on
   two small lines. Pinch a graph to zoom it (out to half its fitted size too). Expanding a view (⤢) fills the screen; held upright, the 3D board and the Plan and
