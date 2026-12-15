@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight } from './geometry.js?v=66';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=66';
-import { importS3dx, setSectionAt } from './s3dx.js?v=66';
-import { exportS3dx } from './s3dxout.js?v=66';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=66';
-import { fitBlanks, blankInBoard } from './blanks.js?v=66';
-import { FIN_SETUPS, cleanFins, finBases, bottomZ } from './fins.js?v=66';
-import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=66';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight } from './geometry.js?v=67';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=67';
+import { importS3dx, setSectionAt } from './s3dx.js?v=67';
+import { exportS3dx } from './s3dxout.js?v=67';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=67';
+import { fitBlanks, blankInBoard } from './blanks.js?v=67';
+import { FIN_SETUPS, cleanFins, finBases, bottomZ } from './fins.js?v=67';
+import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=67';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -1240,7 +1240,8 @@ function refitEnd(P, end) {
     P.outline_pts = nose ? [...keep, ...ends] : [...ends, ...keep];
   } catch (e) { console.error(e); }
 }
-const OUTLINE_TYPE_KEYS = ['nose_type', 'tail_type', 'swallow_depth', 'swallow_tip', 'swallow_width', 'swallow_round', 'diamond_depth'];
+// (not swallow_round: it only thins the swallow's tips, so it must leave the outline alone)
+const OUTLINE_TYPE_KEYS = ['nose_type', 'tail_type', 'swallow_depth', 'swallow_tip', 'swallow_width', 'diamond_depth'];
 
 /** Load a whole design (preset, file, saved copy, undo step). Tidies older files as it goes. */
 function applyParams(p, keepSel = null) {
@@ -2599,11 +2600,22 @@ function drawSecPts(v, ctx, data, s) {
 }
 
 /* ---- plan: the outline --------------------------------------------------- */
+/** Expanded, a graph says which end is which, small at its edges (the tail on the left, or at the bottom when the
+ *  graph stands on its nose on a phone), so the rocker reads the right way round. */
+function endLabels(v, ctx, name) {
+  if (state.focus !== name) return;
+  ctx.save(); ctx.font = '10px "IBM Plex Mono", monospace';
+  const y = v.rot ? v.h - 8 : v.h / 2;
+  v.text(ctx, 'TAIL', v.rot ? 6 : 4, y, COLORS.muted, 'left');
+  v.text(ctx, 'NOSE', v.w - (v.rot ? 6 : 4), y, COLORS.muted, 'right');
+  ctx.restore();
+}
 function drawPlan(v, data) {
   const { x, h, yin } = data.curves.outline, p = data.params, P = state.params;
   const L = p.length, W = data.stats.width_in;
   const bl = state.blankShow?.line, bw = bl ? Math.max(...bl.half) : 0;
   const ctx = v.begin([Math.min(0, ...(bl ? bl.x : [0])), Math.max(L, ...(bl ? bl.x : [L])), -Math.max(W / 2, bw) - 1.5, Math.max(W / 2, bw) + 1.5]);
+  endLabels(v, ctx, 'plan');
   if (state.photo && state.photoOn) drawPhoto(v, ctx, state.photo, 0.32);
   if (bl) {                                               // the picked blank's outline, where the board sits in it
     ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = 'rgba(232,196,104,0.85)'; ctx.lineWidth = 1.3;
@@ -2796,6 +2808,7 @@ function drawProfile(v, data) {
   const bl = state.blankShow?.line;
   const ext = [0, L, Math.min(0, ...bottom, ...(bl ? bl.bottom : [])) - 0.5, Math.max(...deck, ...(bl ? bl.deck : [])) + 0.7];
   const ctx = v.begin(ext, profileVex(v, ext));
+  endLabels(v, ctx, 'profile');
   if (bl) {                                               // the picked blank, where the board sits in it
     ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = 'rgba(232,196,104,0.85)'; ctx.lineWidth = 1.3;
     v.path(ctx, bl.x, bl.deck); ctx.stroke(); v.path(ctx, bl.x, bl.bottom); ctx.stroke();
