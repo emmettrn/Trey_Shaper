@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=66';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=67';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -17,7 +17,7 @@ const P_MIN = 1.2, P_MAX = 8.0;
 // Measurements that may be left blank (null). A blank value is filled in from the rest of
 // the board: tips by proportion, 12" stations from these default curve exponents.
 export const NULLABLE = ['nose_width_12', 'tail_width_12', 'tail_block_width', 'nose_rocker', 'nose_rocker_12',
-  'tail_rocker_12', 'tail_rocker', 'nose_thickness', 'nose_thickness_12', 'tail_thickness_12', 'tail_thickness', 'nose_tip_apex', 'tail_tip_apex'];
+  'tail_rocker_12', 'tail_rocker', 'nose_thickness', 'nose_thickness_12', 'tail_thickness_12', 'tail_thickness', 'nose_tip_apex', 'tail_tip_apex', 'rail_fullness_nose_12', 'rail_fullness_tail_12'];
 const AUTO = { nose_a: 2.3, tail_a: 1.6, nose_k: 2.4, tail_k: 2.0, foil_p: 2.0 };
 const ANCHOR_LIMIT = { outline: 6, rocker: 4, thickness: 2, swallow: 3 };   // max offset an anchor point may carry (inches)
 const ANCHOR_GAP = 0.75;                                         // min spacing between anchors / pinned points
@@ -93,6 +93,8 @@ function num(tok) {
    Parameters
    --------------------------------------------------------------------------- */
 const u12 = (L, x0, nose) => (nose ? (L - 12 - x0) / (L - x0) : (x0 - 12) / x0);
+/** The same for the foil, whose ends are 1" in from the tips. */
+const uT12 = (L, x0, nose) => (nose ? (L - 12 - x0) / (L - 1 - x0) : (x0 - 12) / (x0 - 1));
 
 /** Loose input -> full parameter set. Accepts '19 3/4' strings, blanks, and designs saved by v1. */
 export function paramsFromDict(d = {}) {
@@ -106,7 +108,7 @@ export function paramsFromDict(d = {}) {
   const base = { ...DEFAULTS };
   for (const k of Object.keys(DEFAULTS)) if (k in d) base[k] = d[k];
   base.tools = Array.isArray(d.tools) ? d.tools : [];      // concave tools (newer than the generated defaults)
-  for (const k of ['rail_tuck_nose', 'rail_tuck_tail', 'hard_edge', 'rail_reach_nose', 'rail_reach_tail', 'swallow_round', 'swallow_rail', 'deck_contours', 'curve_v', 'deck_flat', 'deck_flat_reach', 'nose_tip_apex', 'tail_tip_apex', 'diamond_depth', 'deck_flat_corner', 'deck_flat_in', 'nose_beak', 'nose_beak_pos', 'outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'wings', 'wing_pos', 'wing_depth', 'wing_len', 'wing_count', 'wing_spacing', 'wing_list', 'concave_width', 'hard_edge_nose', '_railV1', '_railV2']) if (k in d) base[k] = d[k];   // rail tucks (newer too)
+  for (const k of ['rail_tuck_nose', 'rail_tuck_tail', 'hard_edge', 'rail_reach_nose', 'rail_reach_tail', 'swallow_round', 'swallow_rail', 'deck_contours', 'curve_v', 'deck_flat', 'deck_flat_reach', 'nose_tip_apex', 'tail_tip_apex', 'rail_fullness_nose_12', 'rail_fullness_tail_12', 'diamond_depth', 'deck_flat_corner', 'deck_flat_in', 'nose_beak', 'nose_beak_pos', 'outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'wings', 'wing_pos', 'wing_depth', 'wing_len', 'wing_count', 'wing_spacing', 'wing_list', 'concave_width', 'hard_edge_nose', '_railV1', '_railV2']) if (k in d) base[k] = d[k];   // rail tucks (newer too)
   const L = base.length;
   const xl = L / 2 + base.rocker_low_point, xt = L / 2 + base.thickness_point_offset;
   for (const [side, nose] of [['nose', true], ['tail', false]]) {
@@ -189,7 +191,7 @@ export function validated(src) {
     const R = p[`${side}_rocker`]; let u = u12(L, xl, nose);
     fill(`${side}_rocker_12`, R * u ** (nose ? AUTO.nose_k : AUTO.tail_k));
     clamp(`${side}_rocker_12`, R * u ** K_MAX, R * u ** K_MIN, `rocker 12" from ${side}`);
-    const te = p[`${side}_thickness`]; u = u12(L, xt, nose);
+    const te = p[`${side}_thickness`]; u = uT12(L, xt, nose);
     const span = p.thickness - te;
     fill(`${side}_thickness_12`, te + span * (1 - u ** AUTO.foil_p));
     clamp(`${side}_thickness_12`, te + span * (1 - u ** P_MIN), te + span * (1 - u ** P_MAX), `thickness 12" from ${side}`);
@@ -673,7 +675,7 @@ function profileReadouts(rp, dp, L) {
   return {
     tail_rocker: r16(at(rp, 0)), nose_rocker: r16(at(rp, L)), tail_rocker_12: r16(at(rp, 12)), nose_rocker_12: r16(at(rp, L - 12)),
     rocker_low_point: Math.round((xs[il] - L / 2) * 100) / 100,
-    thickness: r16(zd[it] - zb[it]), tail_thickness: r16(t(0)), nose_thickness: r16(t(L)), tail_thickness_12: r16(t(12)), nose_thickness_12: r16(t(L - 12)),
+    thickness: r16(zd[it] - zb[it]), tail_thickness: r16(t(1)), nose_thickness: r16(t(L - 1)), tail_thickness_12: r16(t(12)), nose_thickness_12: r16(t(L - 12)),
     thickness_point_offset: Math.round((xs[it] - L / 2) * 100) / 100,
   };
 }
@@ -1125,10 +1127,10 @@ function sectionShape(p, x, d, t) {
   return {
     ar: railApexAt(p, x, t, g('rail_apex_in'), g('rail_apex')),
     // a hard rail's upper rail rolls down rounder (a full, boxy rail face is what makes a hard rail look up and square)
-    ed: 1.7 + 1.4 * clip(p.rail_fullness + g('rail_fullness'), 0, 1) - (p._railV1 ? 0 : 0.5) * clip(railTuckAt(p, x).hard + g('edge'), 0, 1),
+    ed: 1.7 + 1.4 * clip(railFullAt(p, x) + g('rail_fullness'), 0, 1) - (p._railV1 ? 0 : 0.5) * clip(railTuckAt(p, x).hard + g('edge'), 0, 1),
     // rail fullness itself (round 51 on: it mostly shapes the rail, the last 2 1/2" in from the outline above and below
     // the apex; the deck across the board only follows it a little)
-    rf: clip(p.rail_fullness + g('rail_fullness'), 0, 1), railV2: !!(p._railV1 || p._railV2),
+    rf: clip(railFullAt(p, x) + g('rail_fullness'), 0, 1), railV2: !!(p._railV1 || p._railV2),
     // the bottom of the rail: tuck (inches in from the apex to the flat bottom) and edge (0 = soft, 1 = a hard corner)
     tuck: clip(railTuckAt(p, x).w + g('rail_tuck_in'), 0, 4),
     hard: clip(railTuckAt(p, x).hard + g('edge'), 0, 1),
@@ -1264,7 +1266,7 @@ function foilExponents(p) {
     let e = 2;
     if (p.thickness - te > 1e-9) {
       const drop = 1 - (t12 - te) / (p.thickness - te);
-      e = drop <= 0 ? P_MAX : drop >= 1 ? P_MIN : Math.log(drop) / Math.log(u12(p.length, xt, nose));
+      e = drop <= 0 ? P_MAX : drop >= 1 ? P_MIN : Math.log(drop) / Math.log(uT12(p.length, xt, nose));
     }
     return clip(e, P_MIN, P_MAX);
   });
@@ -1284,10 +1286,13 @@ function foil(p, x) {
   const L = p.length, xt = L / 2 + p.thickness_point_offset;
   const [en, et] = foilExponents(p);
   return Float64Array.from(x, (xi) => {
+    // the tip thicknesses are 1" in from each end: the curve runs from the thickest point to there, and on past it to
+    // the very end the way it was going (the last inch then closes, in buildMesh)
     const nose = xi >= xt;
-    const u = nose ? (xi - xt) / (L - xt) : (xt - xi) / xt;
-    const tEnd = nose ? p.nose_thickness : p.tail_thickness;
-    return tEnd + (p.thickness - tEnd) * (1 - clip(u, 0, 1) ** (nose ? en : et));
+    const u = nose ? (xi - xt) / (L - 1 - xt) : (xt - xi) / (xt - 1);
+    const tEnd = nose ? p.nose_thickness : p.tail_thickness, e = nose ? en : et, uc = Math.max(u, 0);
+    const f = uc <= 1 ? uc ** e : 1 + e * (uc - 1);              // past 1" in: straight on at the slope it had there
+    return Math.max(tEnd + (p.thickness - tEnd) * (1 - f), 0.05);
   });
 }
 
@@ -1809,6 +1814,15 @@ function pinchRail(sh, zApex, td, tb, yi, hi, Y, Z) {
  * and the rail apex (1). aux, if given, also receives the section before the anchor
  * points (Y0, Z0), rho, the normals and the two arc lengths.
  */
+/** Rail fullness at x: Rail fullness through the middle, the nose and tail 12" values (when set) at 12" from each end
+ *  and on out to the tip, blended smoothly between (an S-curve each way, so the rail changes evenly along the board). */
+export function railFullAt(p, x) {
+  const c = p.rail_fullness, n12 = Number.isFinite(p.rail_fullness_nose_12) ? p.rail_fullness_nose_12 : c, t12 = Number.isFinite(p.rail_fullness_tail_12) ? p.rail_fullness_tail_12 : c;
+  if (n12 === c && t12 === c) return c;
+  const L = p.length, xm = L / 2 + (p.wide_point_offset || 0);
+  if (x >= xm) return c + (n12 - c) * smoother(clip((x - xm) / Math.max(L - 12 - xm, 1e-6), 0, 1));
+  return c + (t12 - c) * smoother(clip((xm - x) / Math.max(xm - 12, 1e-6), 0, 1));
+}
 /** The tip apex at the nose (nose = true) or the tail: 0 = the tip closes down on the bottom line (a hard edge), 1 = up
  *  at the deck (a rolled, hull-like tip). Unset: down for a hard edge there, half way for a soft one. */
 export function tipApex(p, nose) {
@@ -2313,7 +2327,8 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   // usual curve. (a classic fish deck)
   // how far the flat deck reaches back from the nose (deck_flat_reach): 1 = nose to tail; less, and it blends out
   // gradually into the usual rolled deck, the blend centred at that share of the way back (a half: about the middle)
-  let fl = (p.deck_flat ?? 0) * deckFlatReach(p, xi), fc = 0;
+  const wR = deckFlatReach(p, xi);
+  let fl = (p.deck_flat ?? 0) * wR, fc = 0;
   const rF = 1.25 + 0.5 * (sh.ed - 1.7) / 1.4;
   if (fl > 0) {
     const wq = Math.max(hi - yi, 1e-6), c = p.deck_flat_in ?? 2, k = 0.6;
@@ -2339,7 +2354,9 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   // with a beak, the flat's corner sharpens into a hard edge as it closes onto the stringer, and past the beak's
   // start the two bevels meet along the stringer in a ridge down into the beak (like a fish's beak nose)
   const kB = p.nose_beak && fl > 0 ? smoother((xi - (p.length - p.nose_beak_pos - 14)) / 10) : 0;
-  const kF = (0.025 + 0.04 * (1 - fl)) * (1 - 0.75 * kB);
+  // where the flat deck fades out (Flat deck reach) its corner rounds off as it goes, so it melts into the rail's
+  // roll instead of fading in place as a shrinking crease
+  const kF = (0.025 + 0.04 * (1 - fl) + 0.12 * (1 - wR)) * (1 - 0.75 * kB);
   const flatDeck = (eta) => { const u = (eta - fc) / (1 - fc), pr = Math.max(1 - u, 0) ** (1 / rF); return -kF * Math.log(Math.exp(-pr / kF) + Math.exp(-1 / kF)); };
   // rail fullness works on the rail itself: over the last Rz in from the outline (2 1/2", less on a narrow section)
   // the deck curve hands over to the rail's own curve, from where it is at Rz in down to the apex: fuller = rounder
@@ -2616,18 +2633,6 @@ function buildMesh(p, tScale) {
   // the tip apex (0 = down on the bottom line, 1 = up at the deck): the height the deck and the bottom close at, as a
   // share of the thickness 1" in. The bottom rises to it over the last inch (the rocker 1" in and further back is
   // untouched) and the deck comes down to it, both on a quarter ellipse, so they meet in a rounded point
-  // the typed tip thickness lands exactly 1" in: the last 12" of the foil are stretched along by up to an inch (easing
-  // in from nothing 12" back, so the foil keeps its smooth curve), carrying on past the tip at the slope it had there
-  const tAt = (xq) => {
-    let xs = xq;
-    for (const e of ends) {
-      const d = Math.abs(xq - e.xE);
-      if (d >= 12) continue;
-      xs += -e.dir * (d <= 1 ? 1 : smoother((12 - d) / 11));
-    }
-    for (const e of ends) { const over = (xs - e.xE) * -e.dir; if (over > 0) return interp(e.xE, x, tRaw) + e.sE * (xs - e.xE); }
-    return interp(xs, x, tRaw);
-  };
   const endAdj = (i) => {                                // [thickness change, closing factor, tip apex] at station i
     let f = 1, a = 0, near = false;
     for (const e of ends) {
@@ -2635,7 +2640,7 @@ function buildMesh(p, tScale) {
       if (d < 12) near = true;
       if (d < 1) { f *= Math.sqrt(Math.max(1 - (1 - d) ** 2, 0)); a = e.a; }   // closes in the last inch
     }
-    return [near ? tAt(x[i]) - tRaw[i] : 0, f, a];
+    return [0, f, a];
   };
   const zbLift = new Float64Array(n);
   const t = Float64Array.from(foil0, (v, i) => {

@@ -769,7 +769,7 @@ export const GROUPS = [
         "key": "thickness",
         "label": "Thickness",
         "min": 1.75,
-        "max": 4.0,
+        "max": 4,
         "step": 0.0625,
         "unit": "in"
       },
@@ -935,8 +935,8 @@ export const GROUPS = [
       },
       {
         "key": "swallow_tip",
-    "swallow_rail": 0.6,
-    "swallow_round": 1.5,
+        "swallow_rail": 0.6,
+        "swallow_round": 1.5,
         "label": "Swallow tips",
         "min": 0,
         "max": 1,
@@ -1055,6 +1055,49 @@ export const GROUPS = [
     "name": "Foil",
     "fields": [
       {
+        "key": "nose_thickness",
+        "label": "Nose thickness, 1\" in",
+        "min": 0.3,
+        "max": 2,
+        "step": 0.0625,
+        "unit": "in",
+        "help": "measured 1\" back from the tip; the last inch closes down to a thin edge"
+      },
+      {
+        "key": "nose_thickness_12",
+        "label": "Thickness 12\" from nose",
+        "min": 0.5,
+        "max": 3.5,
+        "step": 0.0625,
+        "unit": "in",
+        "help": "higher carries foam toward the nose"
+      },
+      {
+        "key": "tail_thickness_12",
+        "label": "Thickness 12\" from tail",
+        "min": 0.5,
+        "max": 3.5,
+        "step": 0.0625,
+        "unit": "in"
+      },
+      {
+        "key": "tail_thickness",
+        "label": "Tail thickness",
+        "min": 0.3,
+        "max": 2.5,
+        "step": 0.0625,
+        "unit": "in",
+        "help": "at the tail end; on a pin, round or diamond tail, 1\" up from the tip"
+      },
+      {
+        "key": "thickness_point_offset",
+        "label": "Thick point from center",
+        "min": -12,
+        "max": 12,
+        "step": 0.25,
+        "unit": "in"
+      },
+      {
         "key": "deck_dome",
         "label": "Deck dome",
         "min": 0,
@@ -1088,26 +1131,6 @@ export const GROUPS = [
         "step": 0.05,
         "unit": "frac",
         "help": "how far back from the nose the flat deck and its corners go: 0 = none, all the way = nose to tail (a fish), half = a flat deck in the nose blending gradually into a rolled deck by about the middle"
-      },
-      {
-        "key": "nose_tip_apex",
-        "label": "Nose tip apex",
-        "min": 0,
-        "max": 1,
-        "step": 0.05,
-        "unit": "frac",
-        "nullable": true,
-        "help": "a micro rocker at the very tip, at the stringer: where the deck and bottom meet in the last inch, from down on the bottom line (a hard edge) to up at the deck (a rolled, hull-like nose). The rocker and thickness 1\" in are kept. Blank = down for a hard edge, half way for a soft one"
-      },
-      {
-        "key": "tail_tip_apex",
-        "label": "Tail tip apex",
-        "min": 0,
-        "max": 1,
-        "step": 0.05,
-        "unit": "frac",
-        "nullable": true,
-        "help": "the same at the tail end, whatever the tail: down for a hard-edged tail that releases clean, up for a rolled longboard or hull tail"
       },
       {
         "key": "nose_beak",
@@ -1157,47 +1180,24 @@ export const GROUPS = [
         }
       },
       {
-        "key": "nose_thickness",
-        "label": "Nose thickness, 1\" in",
-        "min": 0.3,
-        "max": 2.0,
-        "step": 0.0625,
-        "unit": "in",
-        "help": "measured 1\" back from the tip; the last inch closes down to a thin edge"
+        "key": "nose_tip_apex",
+        "label": "Nose tip apex",
+        "min": 0,
+        "max": 1,
+        "step": 0.05,
+        "unit": "frac",
+        "nullable": true,
+        "help": "a micro rocker at the very tip, at the stringer: where the deck and bottom meet in the last inch, from down on the bottom line (a hard edge) to up at the deck (a rolled, hull-like nose). The rocker and thickness 1\" in are kept. Blank = down for a hard edge, half way for a soft one"
       },
       {
-        "key": "nose_thickness_12",
-        "label": "Thickness 12\" from nose",
-        "min": 0.5,
-        "max": 3.5,
-        "step": 0.0625,
-        "unit": "in",
-        "help": "higher carries foam toward the nose"
-      },
-      {
-        "key": "tail_thickness_12",
-        "label": "Thickness 12\" from tail",
-        "min": 0.5,
-        "max": 3.5,
-        "step": 0.0625,
-        "unit": "in"
-      },
-      {
-        "key": "tail_thickness",
-        "label": "Tail thickness",
-        "min": 0.3,
-        "max": 2.5,
-        "step": 0.0625,
-        "unit": "in",
-        "help": "at the tail end; on a pin, round or diamond tail, 1\" up from the tip"
-      },
-      {
-        "key": "thickness_point_offset",
-        "label": "Thick point from center",
-        "min": -12,
-        "max": 12,
-        "step": 0.25,
-        "unit": "in"
+        "key": "tail_tip_apex",
+        "label": "Tail tip apex",
+        "min": 0,
+        "max": 1,
+        "step": 0.05,
+        "unit": "frac",
+        "nullable": true,
+        "help": "the same at the tail end, whatever the tail: down for a hard-edged tail that releases clean, up for a rolled longboard or hull tail"
       }
     ]
   },
@@ -1220,6 +1220,24 @@ export const GROUPS = [
         "max": 1,
         "step": 0.01,
         "unit": "frac"
+      },
+      {
+        "key": "rail_fullness_nose_12",
+        "label": "Rail fullness, nose 12\"",
+        "min": 0,
+        "max": 1,
+        "step": 0.05,
+        "unit": "frac",
+        "help": "the rail fullness 12\" from the nose; the board blends from here through the middle (Rail fullness) to the tail 12\" value. Blank = the same as Rail fullness"
+      },
+      {
+        "key": "rail_fullness_tail_12",
+        "label": "Rail fullness, tail 12\"",
+        "min": 0,
+        "max": 1,
+        "step": 0.05,
+        "unit": "frac",
+        "help": "the rail fullness 12\" from the tail. Blank = the same as Rail fullness"
       },
       {
         "key": "rail_tuck_nose",
@@ -1272,8 +1290,7 @@ export const GROUPS = [
   },
   {
     "name": "Bottom",
-    "fields": [
-    ]
+    "fields": []
   }
 ];
 

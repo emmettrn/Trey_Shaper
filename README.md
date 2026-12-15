@@ -514,6 +514,15 @@ looks down on its bottom, the others set it deck up again.
   Left blank: down for a hard edge, half way for a soft.
   The tip thickness reaches its typed value 1" in by easing the last foot of the foil along, not by bending the
   last few inches.
+- **Rail fullness at 12".** Rails has Rail fullness, nose 12" and tail 12" (blank = the same as Rail fullness): the
+  rail blends from the tail value through the middle to the nose value.
+- **Foil order.** Thickness sliders first, then deck dome, the flat deck and beak, the swallow, and the tip apexes.
+- **Foil tips.** The thickness curve's ends are 1" in from each tip (where the typed tip thickness is); it carries on
+  past them the way it was going. (Last round stretched the last foot of the foil instead, which put a slight S in
+  the deck line 6-10" from each tip.)
+- **Swallow tip radius** only thins the swallow's tips; it no longer re-fits the tail outline (which was changing the
+  tail width).
+- **End labels.** Expanded, the Plan and Profile graphs say TAIL and NOSE at their edges.
 - **Phones.** The 3D view and the graphs stay at the top of the screen while the settings scroll under them, so a
   change shows as it is made. Plan, Profile and Sections are three tabs; the 3D view's buttons sit along its top on
   two small lines. Pinch a graph to zoom it (out to half its fitted size too). Expanding a view (⤢) fills the screen; held upright, the 3D board and the Plan and
