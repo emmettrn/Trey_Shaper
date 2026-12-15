@@ -494,9 +494,7 @@ looks down on its bottom, the others set it deck up again.
   so the stringer's lift no longer carries out to the rails and kinks the rail rocker. Each section has five points
   (Shape3D takes no more), so a double concave or venturi is smoothed over there; Shape3D's own tools put it back.
 - **Tips.** The nose thickness (and a pin, round or diamond tail's) is measured 1" back from the tip; in that last
-  inch the deck comes down onto the bottom and closes on a thin edge, so the tip has no nub or flat face. The bottom
-  keeps its rocker, so the tip rocker holds. A hard-edged pointed end closes on the bottom line, carried straight out:
-  the bottom releases off the tail with no last-hair kick up.
+  inch the deck and bottom close at the tip apex (below), so the tip has no nub or flat face.
 - **Fins.** Under Bottom, Fins marks the setup as pencil lines on the bottom (3D) and in plan: pick single, twin,
   thruster, quad, twinzer, bonzer or 2+1, or add fins one by one. Each is placed by the rear of its base: inches up
   from the tail and inches in from the rail (a pair sits on both rails; a centre fin on the stringer). Toe is how much
@@ -509,6 +507,12 @@ looks down on its bottom, the others set it deck up again.
   tail (a fish), half a flat deck in the nose that blends gradually into a rolled deck by about the middle.
 - **Beak nose.** The beak starts level (no crease where it begins) and its drop is a ridge along the stringer, so
   the rail bands run on into its sides.
+- **Tip apex.** Nose tip apex and Tail tip apex (under Foil) set where the deck and bottom meet at the very tip:
+  down on the bottom line (a hard edge that releases clean) to up at the deck (a rolled longboard or hull tip). The
+  bottom rises to it, and the deck comes down to it, over the last inch only, so the rocker and thickness 1" in are
+  kept; when set, the rail apex eases into it over the last 6". Left blank: down for a hard edge, half way for a soft.
+  The tip thickness reaches its typed value 1" in by easing the last foot of the foil along, not by bending the
+  last few inches.
 - **Phones.** The 3D view and the graphs stay at the top of the screen while the settings scroll under them, so a
   change shows as it is made. Plan, Profile and Sections are three tabs; the 3D view's buttons sit along its top on
   two small lines. Pinch a graph to zoom it (out to half its fitted size too). Expanding a view (⤢) fills the screen; held upright, the 3D board and the Plan and

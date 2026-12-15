@@ -207,11 +207,29 @@ export function exportS3dx(board, name = 'Trey Shaper board') {
   const PbRaw = extend(lineAlong((i) => [X[i], 0, zbot(i)]), false);
   const strBot = fitCurve(PbRaw, [low], tolL, 24, (i) => (i === low ? [1, 0, 0] : null));
   const strDeck = fitCurve(extend(lineAlong((i) => [X[i], 0, ztop(i)]), true), [], tolL);
+  // each station's rail apex (its widest row) and rail edge (the tuck point: where the section turns hardest between the
+  // apex and the bottom, within the rail): found on the section itself, since a rail shaped by hand moves them off the
+  // rows they usually sit on
+  const rowA = new Int32Array(n), rowE = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    let a = Md; for (let m = 0; m < M; m++) if (pr.Y[i * M + m] > pr.Y[i * M + a] + 1e-9) a = m;
+    const yA = pr.Y[i * M + a], reach = Math.min(3, 0.5 * yA);
+    let e = Math.min(a + Mr, M - 2), best = -1;
+    for (let m = a + 2; m < M - 3; m++) {
+      if (pr.Y[i * M + m] < yA - reach) break;
+      const p0 = [pr.Y[i * M + m - 2], pr.Z[i * M + m - 2]], p1 = [pr.Y[i * M + m], pr.Z[i * M + m]], p2 = [pr.Y[i * M + m + 2], pr.Z[i * M + m + 2]];
+      const u = [p1[0] - p0[0], p1[1] - p0[1]], v = [p2[0] - p1[0], p2[1] - p1[1]], lu = Math.hypot(...u), lv = Math.hypot(...v);
+      if (lu < 1e-9 || lv < 1e-9) continue;
+      const turn = Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / (lu * lv))));
+      if (turn > best) { best = turn; e = m; }
+    }
+    rowA[i] = a; rowE[i] = Math.max(e, a + 1);
+  }
   // the rail edge (tuck point) and apex paths, in plan and in the side view
-  const railTop = fitCurve(lineAlong((i) => [X[i], pr.Y[i * M + Md + Mr] * IN, 0]), [], tolL);
-  const apexTop = fitCurve(lineAlong((i) => [X[i], pr.Y[i * M + Md] * IN, 0]), [wide], tolL, 24, (i) => (i === wide ? [1, 0, 0] : null));
-  const railSide = fitCurve(lineAlong((i) => [X[i], 0, pr.Z[i * M + Md + Mr] * IN]), [], tolL);
-  const apexSide = fitCurve(lineAlong((i) => [X[i], 0, pr.Z[i * M + Md] * IN]), [], tolL);
+  const railTop = fitCurve(lineAlong((i) => [X[i], pr.Y[i * M + rowE[i]] * IN, 0]), [], tolL);
+  const apexTop = fitCurve(lineAlong((i) => [X[i], pr.Y[i * M + rowA[i]] * IN, 0]), [wide], tolL, 24, (i) => (i === wide ? [1, 0, 0] : null));
+  const railSide = fitCurve(lineAlong((i) => [X[i], 0, pr.Z[i * M + rowE[i]] * IN]), [], tolL);
+  const apexSide = fitCurve(lineAlong((i) => [X[i], 0, pr.Z[i * M + rowA[i]] * IN]), [], tolL);
 
   // a cross section at station i: bottom stringer, rail edge, apex, deck shoulder, deck stringer
   const tolC = 0.08;                                       // cm, about 1/32"
@@ -224,7 +242,7 @@ export function exportS3dx(board, name = 'Trey Shaper board') {
       for (let m = M - 1; m >= 0; m--) { const q = row(j, m); P.push([X[i], q[1] * sy, botAt(i) + (q[2] - b0) * sz]); }
     } else for (let m = M - 1; m >= 0; m--) P.push(row(i, m));
     if (P[0][1] > 1e-6) P.unshift([X[i], 0, P[0][2]]);     // closed to the stringer
-    const off = P.length - M, iE = off + (M - 1 - (Md + Mr)), iA = off + (M - 1 - Md);
+    const ir = i < iCut ? iCut : i, off = P.length - M, iE = off + (M - 1 - rowE[ir]), iA = off + (M - 1 - rowA[ir]);
     // the deck shoulder: where the deck has come in to 85% of the apex's width
     let iD = iA + 1; const yA = P[iA][1];
     while (iD < P.length - 2 && P[iD][1] > 0.85 * yA) iD++;
