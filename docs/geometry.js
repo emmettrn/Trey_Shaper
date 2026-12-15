@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=65';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=66';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -1123,7 +1123,7 @@ function sectionShape(p, x, d, t) {
   const lift = Math.abs(con) + dbl, cap = 0.5 * t;                // never carve more than half the thickness
   if (lift > cap) { const f = cap / lift; con *= f; dbl *= f; }
   return {
-    ar: tipApexBlend(p, x, railApexAt(p, x, t, g('rail_apex_in'), g('rail_apex'))),
+    ar: railApexAt(p, x, t, g('rail_apex_in'), g('rail_apex')),
     // a hard rail's upper rail rolls down rounder (a full, boxy rail face is what makes a hard rail look up and square)
     ed: 1.7 + 1.4 * clip(p.rail_fullness + g('rail_fullness'), 0, 1) - (p._railV1 ? 0 : 0.5) * clip(railTuckAt(p, x).hard + g('edge'), 0, 1),
     // rail fullness itself (round 51 on: it mostly shapes the rail, the last 2 1/2" in from the outline above and below
@@ -1809,16 +1809,6 @@ function pinchRail(sh, zApex, td, tb, yi, hi, Y, Z) {
  * and the rail apex (1). aux, if given, also receives the section before the anchor
  * points (Y0, Z0), rho, the normals and the two arc lengths.
  */
-/** The rail apex (share of thickness) eased into a tip apex that was set, over the last 6" at that end (a square or
- *  squash tail's rail rolls up to it, or comes down to it; a closing tip's rails run into the point it closes at). */
-function tipApexBlend(p, x, ar) {
-  for (const [nose, v, d] of [[true, p.nose_tip_apex, p.length - x], [false, p.tail_tip_apex, x]]) {
-    if (!Number.isFinite(v) || d >= 6) continue;
-    const target = 0.1 + 0.5 * clip(v, 0, 1), w = smoother(1 - d / 6);
-    ar = ar + (target - ar) * w;
-  }
-  return ar;
-}
 /** The tip apex at the nose (nose = true) or the tail: 0 = the tip closes down on the bottom line (a hard edge), 1 = up
  *  at the deck (a rolled, hull-like tip). Unset: down for a hard edge there, half way for a soft one. */
 export function tipApex(p, nose) {
@@ -2613,13 +2603,13 @@ function buildMesh(p, tScale) {
   }
   const zb = Float64Array.from(zb0, (v, i) => v + dz[i]);
   const traw = Float64Array.from(foil0, (v, i) => Math.max(v + dt[i], 0.15 * v));
-  // a tip that closes (the nose, a pin, round or diamond tail): its thickness is the one typed 1" in from the tip, and
+  // each end (the nose, and the tail whatever its shape): its thickness is the one typed 1" in from the tip, and
   // in that last inch the deck comes down onto the bottom (which keeps its rocker, so the typed tip rocker holds) and
   // closes on a thin edge, instead of ending on a flat face the typed thickness tall: no nub, no boxy nose
   const tRaw = Float64Array.from(foil0, (v, i) => Math.max(v + dt[i], 0.15 * v) * tScale);
   const ends = [];
   for (const [iE, dir] of [[n - 1, -1], [0, 1]]) {
-    if (h[iE] >= 1e-3) continue;
+    // every end: a square or squash tail's end closes in the last inch too (a rounded tail edge, not a flat face)
     const xE = x[iE], sE = (tRaw[iE] - interp(xE + 0.25 * dir, x, tRaw)) / (0.25 * -dir);   // the foil's slope at the tip
     ends.push({ xE, dir, sE, a: tipApex(p, dir < 0) });
   }
