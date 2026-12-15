@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight } from './geometry.js?v=65';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=65';
-import { importS3dx, setSectionAt } from './s3dx.js?v=65';
-import { exportS3dx } from './s3dxout.js?v=65';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=65';
-import { fitBlanks, blankInBoard } from './blanks.js?v=65';
-import { FIN_SETUPS, cleanFins, finBases, bottomZ } from './fins.js?v=65';
-import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=65';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight } from './geometry.js?v=66';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=66';
+import { importS3dx, setSectionAt } from './s3dx.js?v=66';
+import { exportS3dx } from './s3dxout.js?v=66';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=66';
+import { fitBlanks, blankInBoard } from './blanks.js?v=66';
+import { FIN_SETUPS, cleanFins, finBases, bottomZ } from './fins.js?v=66';
+import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=66';
 
 const $ = (s) => document.querySelector(s);
 const state = {

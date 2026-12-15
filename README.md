@@ -507,10 +507,11 @@ looks down on its bottom, the others set it deck up again.
   tail (a fish), half a flat deck in the nose that blends gradually into a rolled deck by about the middle.
 - **Beak nose.** The beak starts level (no crease where it begins) and its drop is a ridge along the stringer, so
   the rail bands run on into its sides.
-- **Tip apex.** Nose tip apex and Tail tip apex (under Foil) set where the deck and bottom meet at the very tip:
-  down on the bottom line (a hard edge that releases clean) to up at the deck (a rolled longboard or hull tip). The
-  bottom rises to it, and the deck comes down to it, over the last inch only, so the rocker and thickness 1" in are
-  kept; when set, the rail apex eases into it over the last 6". Left blank: down for a hard edge, half way for a soft.
+- **Tip apex.** Nose tip apex and Tail tip apex (under Foil) are a micro rocker at the very tip, at the stringer:
+  where the deck and bottom meet, from down on the bottom line (a hard edge that releases clean) to up at the deck (a
+  rolled longboard or hull tip). The bottom rises to it, and the deck comes down to it, over the last inch only, at
+  every end (a square or squash tail too), so the rocker and thickness 1" in are kept and the rails are untouched.
+  Left blank: down for a hard edge, half way for a soft.
   The tip thickness reaches its typed value 1" in by easing the last foot of the foil along, not by bending the
   last few inches.
 - **Phones.** The 3D view and the graphs stay at the top of the screen while the settings scroll under them, so a

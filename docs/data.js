@@ -1097,7 +1097,7 @@ export const GROUPS = [
         "step": 0.05,
         "unit": "frac",
         "nullable": true,
-        "help": "where the deck and bottom meet at the very tip: down on the bottom line (a hard edge) to up at the deck (a rolled, hull-like nose). The rails ease into it over the last 6\"; the rocker and thickness 1\" in are kept. Blank = down for a hard edge, half way for a soft one"
+        "help": "a micro rocker at the very tip, at the stringer: where the deck and bottom meet in the last inch, from down on the bottom line (a hard edge) to up at the deck (a rolled, hull-like nose). The rocker and thickness 1\" in are kept. Blank = down for a hard edge, half way for a soft one"
       },
       {
         "key": "tail_tip_apex",
@@ -1107,7 +1107,7 @@ export const GROUPS = [
         "step": 0.05,
         "unit": "frac",
         "nullable": true,
-        "help": "the same at the tail: down for a hard-edged tail that releases clean, up for a rolled longboard or hull tail"
+        "help": "the same at the tail end, whatever the tail: down for a hard-edged tail that releases clean, up for a rolled longboard or hull tail"
       },
       {
         "key": "nose_beak",
