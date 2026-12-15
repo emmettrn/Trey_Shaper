@@ -1090,6 +1090,26 @@ export const GROUPS = [
         "help": "how far back from the nose the flat deck and its corners go: 0 = none, all the way = nose to tail (a fish), half = a flat deck in the nose blending gradually into a rolled deck by about the middle"
       },
       {
+        "key": "nose_tip_apex",
+        "label": "Nose tip apex",
+        "min": 0,
+        "max": 1,
+        "step": 0.05,
+        "unit": "frac",
+        "nullable": true,
+        "help": "where the deck and bottom meet at the very tip: down on the bottom line (a hard edge) to up at the deck (a rolled, hull-like nose). The rails ease into it over the last 6\"; the rocker and thickness 1\" in are kept. Blank = down for a hard edge, half way for a soft one"
+      },
+      {
+        "key": "tail_tip_apex",
+        "label": "Tail tip apex",
+        "min": 0,
+        "max": 1,
+        "step": 0.05,
+        "unit": "frac",
+        "nullable": true,
+        "help": "the same at the tail: down for a hard-edged tail that releases clean, up for a rolled longboard or hull tail"
+      },
+      {
         "key": "nose_beak",
         "label": "Beak nose",
         "type": "bool"

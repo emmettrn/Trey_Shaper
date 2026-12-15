@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=64';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=65';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -17,7 +17,7 @@ const P_MIN = 1.2, P_MAX = 8.0;
 // Measurements that may be left blank (null). A blank value is filled in from the rest of
 // the board: tips by proportion, 12" stations from these default curve exponents.
 export const NULLABLE = ['nose_width_12', 'tail_width_12', 'tail_block_width', 'nose_rocker', 'nose_rocker_12',
-  'tail_rocker_12', 'tail_rocker', 'nose_thickness', 'nose_thickness_12', 'tail_thickness_12', 'tail_thickness'];
+  'tail_rocker_12', 'tail_rocker', 'nose_thickness', 'nose_thickness_12', 'tail_thickness_12', 'tail_thickness', 'nose_tip_apex', 'tail_tip_apex'];
 const AUTO = { nose_a: 2.3, tail_a: 1.6, nose_k: 2.4, tail_k: 2.0, foil_p: 2.0 };
 const ANCHOR_LIMIT = { outline: 6, rocker: 4, thickness: 2, swallow: 3 };   // max offset an anchor point may carry (inches)
 const ANCHOR_GAP = 0.75;                                         // min spacing between anchors / pinned points
@@ -106,7 +106,7 @@ export function paramsFromDict(d = {}) {
   const base = { ...DEFAULTS };
   for (const k of Object.keys(DEFAULTS)) if (k in d) base[k] = d[k];
   base.tools = Array.isArray(d.tools) ? d.tools : [];      // concave tools (newer than the generated defaults)
-  for (const k of ['rail_tuck_nose', 'rail_tuck_tail', 'hard_edge', 'rail_reach_nose', 'rail_reach_tail', 'swallow_round', 'swallow_rail', 'deck_contours', 'curve_v', 'deck_flat', 'deck_flat_reach', 'diamond_depth', 'deck_flat_corner', 'deck_flat_in', 'nose_beak', 'nose_beak_pos', 'outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'wings', 'wing_pos', 'wing_depth', 'wing_len', 'wing_count', 'wing_spacing', 'wing_list', 'concave_width', 'hard_edge_nose', '_railV1', '_railV2']) if (k in d) base[k] = d[k];   // rail tucks (newer too)
+  for (const k of ['rail_tuck_nose', 'rail_tuck_tail', 'hard_edge', 'rail_reach_nose', 'rail_reach_tail', 'swallow_round', 'swallow_rail', 'deck_contours', 'curve_v', 'deck_flat', 'deck_flat_reach', 'nose_tip_apex', 'tail_tip_apex', 'diamond_depth', 'deck_flat_corner', 'deck_flat_in', 'nose_beak', 'nose_beak_pos', 'outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'wings', 'wing_pos', 'wing_depth', 'wing_len', 'wing_count', 'wing_spacing', 'wing_list', 'concave_width', 'hard_edge_nose', '_railV1', '_railV2']) if (k in d) base[k] = d[k];   // rail tucks (newer too)
   const L = base.length;
   const xl = L / 2 + base.rocker_low_point, xt = L / 2 + base.thickness_point_offset;
   for (const [side, nose] of [['nose', true], ['tail', false]]) {
@@ -1123,7 +1123,7 @@ function sectionShape(p, x, d, t) {
   const lift = Math.abs(con) + dbl, cap = 0.5 * t;                // never carve more than half the thickness
   if (lift > cap) { const f = cap / lift; con *= f; dbl *= f; }
   return {
-    ar: railApexAt(p, x, t, g('rail_apex_in'), g('rail_apex')),
+    ar: tipApexBlend(p, x, railApexAt(p, x, t, g('rail_apex_in'), g('rail_apex'))),
     // a hard rail's upper rail rolls down rounder (a full, boxy rail face is what makes a hard rail look up and square)
     ed: 1.7 + 1.4 * clip(p.rail_fullness + g('rail_fullness'), 0, 1) - (p._railV1 ? 0 : 0.5) * clip(railTuckAt(p, x).hard + g('edge'), 0, 1),
     // rail fullness itself (round 51 on: it mostly shapes the rail, the last 2 1/2" in from the outline above and below
@@ -1809,6 +1809,23 @@ function pinchRail(sh, zApex, td, tb, yi, hi, Y, Z) {
  * and the rail apex (1). aux, if given, also receives the section before the anchor
  * points (Y0, Z0), rho, the normals and the two arc lengths.
  */
+/** The rail apex (share of thickness) eased into a tip apex that was set, over the last 6" at that end (a square or
+ *  squash tail's rail rolls up to it, or comes down to it; a closing tip's rails run into the point it closes at). */
+function tipApexBlend(p, x, ar) {
+  for (const [nose, v, d] of [[true, p.nose_tip_apex, p.length - x], [false, p.tail_tip_apex, x]]) {
+    if (!Number.isFinite(v) || d >= 6) continue;
+    const target = 0.1 + 0.5 * clip(v, 0, 1), w = smoother(1 - d / 6);
+    ar = ar + (target - ar) * w;
+  }
+  return ar;
+}
+/** The tip apex at the nose (nose = true) or the tail: 0 = the tip closes down on the bottom line (a hard edge), 1 = up
+ *  at the deck (a rolled, hull-like tip). Unset: down for a hard edge there, half way for a soft one. */
+export function tipApex(p, nose) {
+  const v = nose ? p.nose_tip_apex : p.tail_tip_apex;
+  if (Number.isFinite(v)) return clip(v, 0, 1);
+  return (nose ? p.hard_edge_nose : p.hard_edge) ? 0 : 0.5;
+}
 /** How much of the flat deck there is at x (1 = all of it): full from the nose back to where it starts blending out, then
  *  easing to none; the blend is a third of the board long and centred reach * L back from the nose (blends out
  *  entirely past the tail at 1, never there at 0). */
@@ -2372,8 +2389,10 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   if (NOSE_TYPES[p.nose_type] < 1.9) {
     // over the last 8-14" the tuck narrows with the outline itself (a fixed share of the half width), so the tuck's
     // shadow line is a smaller copy of the outline and runs evenly into the point
+    // (a smooth hand-over: a sudden switch from the tuck's own width to the narrowing bent the tuck line, and its
+    // shadow line wobbled just there)
     const Lt = clip(0.18 * p.length, 8, 14), xT = p.length - Lt;
-    if (xi > xT && p._hAt) { const h0 = Math.max(p._hAt(xT), 1e-6); tk *= clip(hi / h0, 0, 1); }
+    if (xi > xT - 8 && p._hAt) { const h0 = Math.max(p._hAt(xT), 1e-6), q = hi / h0; tk *= Math.min(0.5 * (1 + q - Math.sqrt((1 - q) ** 2 + 0.09)) + 0.04, 1); }
   }
   let hf = sh.hard;
   if (NOSE_TYPES[p.nose_type] < 1.9) {                   // and its corners soften toward the point, so its shadow line stays continuous
@@ -2601,24 +2620,38 @@ function buildMesh(p, tScale) {
   const ends = [];
   for (const [iE, dir] of [[n - 1, -1], [0, 1]]) {
     if (h[iE] >= 1e-3) continue;
-    const xE = x[iE], t1 = interp(xE + dir, x, tRaw);
-    ends.push({ xE, delta: tRaw[iE] - t1 });
+    const xE = x[iE], sE = (tRaw[iE] - interp(xE + 0.25 * dir, x, tRaw)) / (0.25 * -dir);   // the foil's slope at the tip
+    ends.push({ xE, dir, sE, a: tipApex(p, dir < 0) });
   }
-  const endAdj = (i) => {                                // [thickness change, bottom lift] at station i
-    let dtq = 0, f = 1;
+  // the tip apex (0 = down on the bottom line, 1 = up at the deck): the height the deck and the bottom close at, as a
+  // share of the thickness 1" in. The bottom rises to it over the last inch (the rocker 1" in and further back is
+  // untouched) and the deck comes down to it, both on a quarter ellipse, so they meet in a rounded point
+  // the typed tip thickness lands exactly 1" in: the last 12" of the foil are stretched along by up to an inch (easing
+  // in from nothing 12" back, so the foil keeps its smooth curve), carrying on past the tip at the slope it had there
+  const tAt = (xq) => {
+    let xs = xq;
+    for (const e of ends) {
+      const d = Math.abs(xq - e.xE);
+      if (d >= 12) continue;
+      xs += -e.dir * (d <= 1 ? 1 : smoother((12 - d) / 11));
+    }
+    for (const e of ends) { const over = (xs - e.xE) * -e.dir; if (over > 0) return interp(e.xE, x, tRaw) + e.sE * (xs - e.xE); }
+    return interp(xs, x, tRaw);
+  };
+  const endAdj = (i) => {                                // [thickness change, closing factor, tip apex] at station i
+    let f = 1, a = 0, near = false;
     for (const e of ends) {
       const d = Math.abs(x[i] - e.xE);
-      if (d >= 4) continue;
-      dtq += e.delta * (d <= 1 ? 1 : smoother((4 - d) / 3));          // the typed tip thickness lands exactly 1" in
-      if (d < 1) f *= Math.sqrt(Math.max(1 - (1 - d) ** 2, 0));      // and closes on a quarter ellipse in the last inch
+      if (d < 12) near = true;
+      if (d < 1) { f *= Math.sqrt(Math.max(1 - (1 - d) ** 2, 0)); a = e.a; }   // closes in the last inch
     }
-    return [dtq, f];
+    return [near ? tAt(x[i]) - tRaw[i] : 0, f, a];
   };
   const zbLift = new Float64Array(n);
   const t = Float64Array.from(foil0, (v, i) => {
-    const [dtq, fEnd] = endAdj(i), tFull = Math.max(tRaw[i] + dtq, 0.05);
+    const [dtq, fEnd, aEnd] = endAdj(i), tFull = Math.max(tRaw[i] + dtq, 0.05);
     const ti = tFull * fEnd;
-    zbLift[i] = 0;
+    zbLift[i] = aEnd * tFull * (1 - fEnd);
     let tq = ti * Math.tanh((3 * h[i]) / Math.max(ti, 1e-9));   // pinch only right where the outline closes (the tip stays a small rounded nub, like Shape3D's)
     // and the tip itself rounds over in side view, the deck coming down to the bottom on a quarter ellipse over the
     // last stretch (about two and a half times the thickness there), so the nose (and a pin or round tail) finishes
@@ -2631,8 +2664,6 @@ function buildMesh(p, tScale) {
     tq *= beakF(p, x[i]);
     return tq;
   });
-  // the nose's front: the rail wraps round it, so in side view the deck and the bottom close onto each other over
-  // about the tip's thickness, meeting half way (no flat face at the front of a round nose)
   for (let i = 0; i < n; i++) zb[i] += zbLift[i];
   const notch = notchHalfWidth(p, x, arms.swallow);
   const keep = TAIL_TYPES[p.tail_type].notch ? 0.95 + 0.046 * (1 - (p.swallow_tip ?? 1)) : 0.95;   // pointed swallow tips: the cut runs right out
@@ -2676,9 +2707,8 @@ function buildMesh(p, tScale) {
     // a hard-edged end (a diamond or pin tail with Hard edge on, or a hard nose) closes on the bottom line, carried
     // straight out: the bottom releases cleanly off the tip and the deck comes down to meet it (no last-hair kick up
     // to half way up the rail)
-    const hardEnd = railTuckAt(p, x[i]).hard > 0.5;
-    const zbJ = Z[j * M + M - 1], zbK = Z[k * M + M - 1], run = (x[i] - x[j]) / ((x[j] - x[k]) || 1e-9);
-    const mid = hardEnd ? zbJ + (zbJ - zbK) * run : 0.5 * (Z[j * M] + Z[j * M + M - 1]);
+    // (the tip point is where the deck and the bottom close, at the tip apex's height)
+    const mid = zb[i];
     for (let m = 0; m < M; m++) Z[i * M + m] = mid;
   }
 
