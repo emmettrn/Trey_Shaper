@@ -501,8 +501,11 @@ looks down on its bottom, the others set it deck up again.
   closer to the stringer the front of the fin sits than its rear, in inches; base is the base length. Marks only: no
   fin boxes or 3D fins yet.
 - **Rail fullness.** Works on the rail itself: over the last 2 1/2" in from the outline, above and below the apex.
-  Fuller is rounder (standing up at the apex, toward a half circle); less full comes into the apex at an angle. The
-  deck across the board only follows it a little.
+  Fuller is boxier and rounder; less full is leaner. The deck across the board only follows it a little. Whatever
+  the fullness, the rail rolls round the apex in one curve: the rail over the apex and the rail under it meet there
+  at the same radius (a share of the rail's thinner half, bigger for a fuller rail), so there is no point, flat spot
+  or crease at the apex. A hard edge keeps its straight drop under the apex. Shaped sections in saved designs are
+  rebased, so they still draw exactly what they did at the section.
 - **Flat deck reach.** How far back from the nose the flat deck and its corners go: 0 none, all the way nose to
   tail (a fish), half a flat deck in the nose that blends gradually into a rolled deck by about the middle.
 - **Beak nose.** The beak starts level (no crease where it begins) and its drop is a ridge along the stringer, so
@@ -511,7 +514,8 @@ looks down on its bottom, the others set it deck up again.
   where the deck and bottom meet, from down on the bottom line (a hard edge that releases clean) to up at the deck (a
   rolled longboard or hull tip). The bottom rises to it, and the deck comes down to it, over the last inch only, at
   every end (a square or squash tail too), so the rocker and thickness 1" in are kept and the rails are untouched.
-  Left blank: down for a hard edge, half way for a soft.
+  Left blank: down for a hard edge and for a tight soft rail (tucked half an inch or less, like most shortboards and
+  step-ups), easing up to half way for a full rolled rail tucked 2" or more.
   The tip thickness reaches its typed value 1" in by easing the last foot of the foil along, not by bending the
   last few inches.
 - **Rail fullness at 12".** Rails has Rail fullness, nose 12" and tail 12" (blank = the same as Rail fullness): the
@@ -635,3 +639,16 @@ JavaScript geometry in sync, and how changes get merged.
 - Overlay two designs to compare
 - Curvature plot of the outline and rocker to catch flat spots
 - Export to shaping-machine formats
+- **Rocker and foil at the low point.** The rocker and the foil each meet their two halves (nose side, tail side) with
+  a real bend at the low point and the thickest point. They used to run there as a pure power curve, which bends
+  sharply or not at all right at that point, a notch that showed as an S in the deck. The typed rocker and thickness
+  at the ends and at 12" are held exactly. The stock shortboard and step-up also lost a few leftover thickness
+  points next to the nose 12" measurement that put an S in their deck (the step-up is about 1 L lighter for it).
+- **Shaped sections carried along.** A section shaped with control points carries its change to the deck and rail as
+  how much it opens or closes the gap to the outline, scaled to each section it reaches. Before, a fuller rail added
+  on to a section with a higher apex pushed a second bulge out past that apex (wider than the outline, with a corner
+  at the apex) a little up from the shaped section. The shaped section's own line is also read smoothly between its
+  samples (no ripple in the light).
+- **Apex arms.** The apex's arms (straight up and down) now go with the height to the points either side when the
+  apex is dragged, and are held to about half that height, so the rail rolls round the apex instead of standing
+  straight up through it (a flat spot with a corner at each end).
