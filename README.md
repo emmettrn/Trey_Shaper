@@ -652,3 +652,7 @@ JavaScript geometry in sync, and how changes get merged.
 - **Apex arms.** The apex's arms (straight up and down) now go with the height to the points either side when the
   apex is dragged, and are held to about half that height, so the rail rolls round the apex instead of standing
   straight up through it (a flat spot with a corner at each end).
+- **Shape3D rail line.** The export's rail edge (tuck) line now sits on the board's own tuck point at every section.
+  It used to pick the sharpest turn on each section, which on a soft rail jumped back and forth, so the rail line
+  (and the outline near it) came out lumpy in Shape3D. The export also has a hidden test mode (extra bottom points
+  with their own guide curves) for trying more points per section in Shape3D.
