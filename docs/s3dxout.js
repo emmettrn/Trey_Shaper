@@ -180,7 +180,10 @@ export function refineCouples(pr, base, { iCut = 0, botAt, topAt, L, tol = 0.08,
   }
   return out;
 }
-export function exportS3dx(board, name = 'Trey Shaper board') {
+/** opts.test: an experimental file with opts.test extra points along each bottom (1 or 2), at fixed shares of the way
+ *  from the stringer to the rail edge, each with its own guide curves in plan and side view (for trying in Shape3D). */
+export function exportS3dx(board, name = 'Trey Shaper board', opts = {}) {
+  const TEST = Math.max(0, Math.min(2, opts.test | 0)), FR = TEST === 1 ? [0.5] : [0.35, 0.7];
   const pr = board._profiles, p = board.params, M = pr.M, n = pr.x.length, L = p.length;
   const Md = Math.round(0.45 * M), Mr = Math.round(0.15 * M);
   const X = Array.from(pr.x, (v) => v * IN);
@@ -207,24 +210,19 @@ export function exportS3dx(board, name = 'Trey Shaper board') {
   const PbRaw = extend(lineAlong((i) => [X[i], 0, zbot(i)]), false);
   const strBot = fitCurve(PbRaw, [low], tolL, 24, (i) => (i === low ? [1, 0, 0] : null));
   const strDeck = fitCurve(extend(lineAlong((i) => [X[i], 0, ztop(i)]), true), [], tolL);
-  // each station's rail apex (its widest row) and rail edge (the tuck point: where the section turns hardest between the
-  // apex and the bottom, within the rail): found on the section itself, since a rail shaped by hand moves them off the
-  // rows they usually sit on
+  // each station's rail apex (its widest row: found on the section itself, since a rail shaped by hand moves it off
+  // the row it usually sits on) and rail edge (the tuck point: the board's own, the end of the rail where the bottom
+  // starts, on the same row at every station; picking the sharpest turn instead jumped back and forth between rows on a
+  // soft rail, and the rail line in Shape3D came out lumpy)
   const rowA = new Int32Array(n), rowE = new Int32Array(n);
   for (let i = 0; i < n; i++) {
     let a = Md; for (let m = 0; m < M; m++) if (pr.Y[i * M + m] > pr.Y[i * M + a] + 1e-9) a = m;
-    const yA = pr.Y[i * M + a], reach = Math.min(3, 0.5 * yA);
-    let e = Math.min(a + Mr, M - 2), best = -1;
-    for (let m = a + 2; m < M - 3; m++) {
-      if (pr.Y[i * M + m] < yA - reach) break;
-      const p0 = [pr.Y[i * M + m - 2], pr.Z[i * M + m - 2]], p1 = [pr.Y[i * M + m], pr.Z[i * M + m]], p2 = [pr.Y[i * M + m + 2], pr.Z[i * M + m + 2]];
-      const u = [p1[0] - p0[0], p1[1] - p0[1]], v = [p2[0] - p1[0], p2[1] - p1[1]], lu = Math.hypot(...u), lv = Math.hypot(...v);
-      if (lu < 1e-9 || lv < 1e-9) continue;
-      const turn = Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / (lu * lv))));
-      if (turn > best) { best = turn; e = m; }
-    }
-    rowA[i] = a; rowE[i] = Math.max(e, a + 1);
+    rowA[i] = a; rowE[i] = Math.min(Math.max(Md + Mr, a + 1), M - 2);
   }
+  // test file: the rail edge's width smoothed along the board (the tuck point steps from row to row), for placing
+  // the extra bottom points
+  const yEs = new Float64Array(n);
+  for (let i = 0; i < n; i++) { let sw = 0, sy = 0; for (let j = 0; j < n; j++) { const d = (pr.x[j] - pr.x[i]) / 2; if (Math.abs(d) > 3) continue; const w = Math.exp(-d * d); sw += w; sy += w * pr.Y[j * M + rowE[j]]; } yEs[i] = Math.min(sy / sw, pr.Y[i * M + rowE[i]]); }
   // the rail edge (tuck point) and apex paths, in plan and in the side view
   const railTop = fitCurve(lineAlong((i) => [X[i], pr.Y[i * M + rowE[i]] * IN, 0]), [], tolL);
   const apexTop = fitCurve(lineAlong((i) => [X[i], pr.Y[i * M + rowA[i]] * IN, 0]), [wide], tolL, 24, (i) => (i === wide ? [1, 0, 0] : null));
@@ -242,6 +240,16 @@ export function exportS3dx(board, name = 'Trey Shaper board') {
       for (let m = M - 1; m >= 0; m--) { const q = row(j, m); P.push([X[i], q[1] * sy, botAt(i) + (q[2] - b0) * sz]); }
     } else for (let m = M - 1; m >= 0; m--) P.push(row(i, m));
     if (P[0][1] > 1e-6) P.unshift([X[i], 0, P[0][2]]);     // closed to the stringer
+    if (TEST) {
+      // test file: the extra points exactly at their share of the rail edge's width (read between the rows, so the
+      // point and its guide curves run smoothly along the board instead of stepping from row to row)
+      const ir0 = i < iCut ? iCut : i, iE0 = P.length - M + (M - 1 - rowE[ir0]), yE = Math.min(yEs[ir0] * IN, P[iE0][1]);
+      for (const f of [...FR.slice(0, TEST)].reverse()) {
+        const y = f * yE; let j = 0; while (j < iE0 - 1 && P[j + 1][1] < y) j++;
+        const a = P[j], b = P[j + 1], r = Math.max(0, Math.min(1, (y - a[1]) / Math.max(b[1] - a[1], 1e-9)));
+        if (r > 1e-6 && r < 1 - 1e-6) P.splice(j + 1, 0, [X[i], y, a[2] + r * (b[2] - a[2])]);
+      }
+    }
     const ir = i < iCut ? iCut : i, off = P.length - M, iE = off + (M - 1 - rowE[ir]), iA = off + (M - 1 - rowA[ir]);
     // the deck shoulder: where the deck has come in to 85% of the apex's width
     let iD = iA + 1; const yA = P[iA][1];
@@ -251,7 +259,14 @@ export function exportS3dx(board, name = 'Trey Shaper board') {
     // (every section gets the same number, so Shape3D can blend one into the next point for point)
     const tB = (j) => (j === 0 ? [0, 1, 0] : tangentAt(P, j));
     const bk = [0, iE];
-    for (let k = 0; k < nb; k++) {
+    if (TEST) {
+      // test file: the extra points at fixed shares of the rail edge's width (the same along the whole board, so each
+      // one runs along its own guide curve)
+      for (const f of FR.slice(0, TEST)) { const yT = f * Math.min(yEs[i < iCut ? iCut : i] * IN, P[iE][1]); let jb = 1; for (let j = 1; j < iE; j++) if (Math.abs(P[j][1] - yT) < Math.abs(P[jb][1] - yT)) jb = j; if (!bk.includes(jb) && jb > 0 && jb < iE) bk.push(jb); }
+      bk.sort((x, y) => x - y);
+      while (bk.length < nb + 2) { const j = Math.round((bk[bk.length - 2] + iE) / 2); if (bk.includes(j)) break; bk.splice(bk.length - 1, 0, j); }
+    }
+    for (let k = 0; k < (TEST ? 0 : nb); k++) {
       let worst = -1, at = -1, longest = -1, lk = 0;
       for (let q = 0; q + 1 < bk.length; q++) {
         const j0 = bk[q], j1 = bk[q + 1];
@@ -297,7 +312,7 @@ export function exportS3dx(board, name = 'Trey Shaper board') {
   // Shape3D only takes five points to a section ("invalid number of points per slice" otherwise), so the bottom
   // stays one curve from stringer to rail edge: a double concave or venturi is smoothed over and left to Shape3D's
   // own tools; the extra sections above still keep the rail line true
-  const NB = 0;
+  const NB = TEST;
   const C = iC.map((i) => couple(i, NB));
   // the three reference sections Shape3D shows: 12" from the tail, the centre, 12" from the nose
   const ref = [near(12), near(L / 2), near(L - 12)].map((i) => couple(i, NB));
@@ -309,12 +324,24 @@ export function exportS3dx(board, name = 'Trey Shaper board') {
   curves += blk('StrBot', 'Stringer Bot', strBot, { ...LONG, tt: (k, nn) => (k === 0 || k === nn - 1 ? 0 : strBot.knots[k] === low ? 32 : 2) });
   curves += blk('StrDeck', 'Stringer Top', strDeck, LONG);
   curves += blk('SliceTail', '', ref[0], CPL) + blk('SliceCenter', '', ref[1], CPL) + blk('SliceNose', '', ref[2], CPL);
-  const defTop = `\t\t<curveDefTop1>\n${curveDef('Rail', railTop, true, 1, 0, 65280, '\t\t')}\t\t</curveDefTop1>\n`
-    + `\t\t<curveDefTop2>\n${curveDef('Apex', apexTop, true, 2, 0, 16744448, '\t\t')}\t\t</curveDefTop2>\n`;
-  const defSide = `\t\t<curveDefSide0>\n${curveDef('Stringer Bot', strBot, false, 0, 1, 0, '\t\t')}\t\t</curveDefSide0>\n`
-    + `\t\t<curveDefSide1>\n${curveDef('Rail', railSide, false, 1, 0, 0, '\t\t')}\t\t</curveDefSide1>\n`
-    + `\t\t<curveDefSide2>\n${curveDef('Apex', apexSide, false, 2, 0, 16744448, '\t\t')}\t\t</curveDefSide2>\n`
-    + `\t\t<curveDefSide4>\n${curveDef('Stringer Top', strDeck, false, 4, 1, 0, '\t\t')}\t\t</curveDefSide4>\n`;
+  // each point of a section has its guide curves, numbered by the point (NpCouple): 0 the bottom stringer, then the
+  // test file's extra bottom points, the rail edge, the apex, (the deck shoulder has none), the deck stringer
+  const dT = (np, nm, c, col) => `\t\t<curveDefTop${np}>\n${curveDef(nm, c, true, np, 0, col, '\t\t')}\t\t</curveDefTop${np}>\n`;
+  const dS = (np, nm, c, ed, col) => `\t\t<curveDefSide${np}>\n${curveDef(nm, c, false, np, ed, col, '\t\t')}\t\t</curveDefSide${np}>\n`;
+  let defTop = '', defSide = dS(0, 'Stringer Bot', strBot, 1, 0);
+  FR.slice(0, TEST).forEach((f, k) => {
+    // where the extra point sits at each station: that share of the rail edge's width, on the bottom
+    const at = (i) => {                                   // [y, z] on the bottom at that share of the rail edge's width
+      const y = f * yEs[i]; let m = M - 1;
+      while (m > rowE[i] + 1 && pr.Y[i * M + m - 1] < y) m--;
+      const y0 = pr.Y[i * M + m], y1 = pr.Y[i * M + m - 1], r = Math.max(0, Math.min(1, (y - y0) / Math.max(y1 - y0, 1e-9)));
+      return [y, pr.Z[i * M + m] + r * (pr.Z[i * M + m - 1] - pr.Z[i * M + m])];
+    };
+    const gTop = fitCurve(lineAlong((i) => [X[i], at(i)[0] * IN, 0]), [], tolL), gSide = fitCurve(lineAlong((i) => [X[i], 0, at(i)[1] * IN]), [], tolL);
+    defTop += dT(1 + k, `Bottom ${k + 1}`, gTop, 255); defSide += dS(1 + k, `Bottom ${k + 1}`, gSide, 0, 255);
+  });
+  defTop += dT(NB + 1, 'Rail', railTop, 65280) + dT(NB + 2, 'Apex', apexTop, 16744448);
+  defSide += dS(NB + 1, 'Rail', railSide, 0, 0) + dS(NB + 2, 'Apex', apexSide, 0, 16744448) + dS(NB + 4, 'Stringer Top', strDeck, 1, 0);
   const couples = C.map((c, k) => `\t\t<Couples_${k}>\n\t\t\t<Dessus>1</Dessus>\n\t\t\t<Dessous>1</Dessous>\n\t\t\t<Displayed>0</Displayed>\n\t\t\t<Color>0</Color>\n`
     + bezXml('cpl', c, CPL, '\t\t\t') + `\t\t</Couples_${k}>\n`).join('');
 
