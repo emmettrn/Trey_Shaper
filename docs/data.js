@@ -186,22 +186,6 @@ export const PRESETS = {
           0.0334
         ],
         [
-          53.25,
-          -0.0239
-        ],
-        [
-          56.75,
-          -0.0261
-        ],
-        [
-          59.5,
-          -0.0288
-        ],
-        [
-          62.5,
-          -0.0373
-        ],
-        [
           67.25,
           -0.0749
         ],
@@ -612,31 +596,11 @@ export const PRESETS = {
         ]
       ],
       "rocker": [
-        [
-          49.75,
-          0.1076
-        ],
-        [
-          68.75,
-          -0.2145
-        ]
       ],
       "thickness": [
         [
           20,
           0.0334
-        ],
-        [
-          56.75,
-          0.0475
-        ],
-        [
-          62.5,
-          0.0675
-        ],
-        [
-          74,
-          -0.105
         ]
       ],
       "swallow": []
@@ -1187,7 +1151,7 @@ export const GROUPS = [
         "step": 0.05,
         "unit": "frac",
         "nullable": true,
-        "help": "a micro rocker at the very tip, at the stringer: where the deck and bottom meet in the last inch, from down on the bottom line (a hard edge) to up at the deck (a rolled, hull-like nose). The rocker and thickness 1\" in are kept. Blank = down for a hard edge, half way for a soft one"
+        "help": "a micro rocker at the very tip, at the stringer: where the deck and bottom meet in the last inch, from down on the bottom line (a hard edge) to up at the deck (a rolled, hull-like nose). The rocker and thickness 1\" in are kept. Blank = down for a hard edge or a tight rail, easing to half way for a full rolled one (tucked 2\" or more)"
       },
       {
         "key": "tail_tip_apex",
@@ -1197,7 +1161,7 @@ export const GROUPS = [
         "step": 0.05,
         "unit": "frac",
         "nullable": true,
-        "help": "the same at the tail end, whatever the tail: down for a hard-edged tail that releases clean, up for a rolled longboard or hull tail"
+        "help": "the same at the tail end, whatever the tail: down for a hard-edged or tight-railed tail that releases clean, up for a rolled longboard or hull tail. Left blank it goes down unless the tail rail tucks well under (2\" or more for halfway)"
       }
     ]
   },

@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight } from './geometry.js?v=67';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=67';
-import { importS3dx, setSectionAt } from './s3dx.js?v=67';
-import { exportS3dx } from './s3dxout.js?v=67';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=67';
-import { fitBlanks, blankInBoard } from './blanks.js?v=67';
-import { FIN_SETUPS, cleanFins, finBases, bottomZ } from './fins.js?v=67';
-import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=67';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight, secApexArms } from './geometry.js?v=68';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=68';
+import { importS3dx, setSectionAt } from './s3dx.js?v=68';
+import { exportS3dx } from './s3dxout.js?v=68';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=68';
+import { fitBlanks, blankInBoard } from './blanks.js?v=68';
+import { FIN_SETUPS, cleanFins, finBases, bottomZ } from './fins.js?v=68';
+import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=68';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -1353,9 +1353,9 @@ function applyParams(p, keepSel = null) {
     const o = P.outline_pts, L = P.length, tip = o[o.length - 1];
     if (o.some((q) => !q.m && q !== tip && q.x > L - 1.2) && Math.abs(tip.aL) > 1.25) refitEnd(P, 'nose');
   }
-  if (!hist.restoring && P.section_pts && ![6, 7, 8, 9].includes(P.sec_v)) migrateSecs(P);
+  if (!hist.restoring && P.section_pts && ![6, 7, 8, 9, 10].includes(P.sec_v)) migrateSecs(P);
   if (!hist.restoring && P.section_pts && P.sec_v === 6) rebaseSecs(P);
-  if (!hist.restoring && P.section_pts && (P.sec_v === 7 || P.sec_v === 8)) rebaseRails(P, P.sec_v === 7 ? '_railV1' : '_railV2');
+  if (!hist.restoring && P.section_pts && [7, 8, 9].includes(P.sec_v)) rebaseRails(P, P.sec_v === 7 ? '_railV1' : P.sec_v === 8 ? '_railV2' : '_railV3');
   state.secSigV = undefined; state.secSel = null;
   if (P.section_pts) P.section_pts = P.section_pts.filter((c) => !(c.n && !c.e));   // a section opened and never shaped                       // control points unless they were switched off
   renderBottomTable();
@@ -2280,7 +2280,7 @@ function fitPtsNow(P, b, which) {
   }
   if (which.includes('sections') && !P.section_pts) {
     // sections are built from the settings; shaping one with control points (Edit here) adds its change on top
-    P.section_pts = []; P.sec_v = 9;
+    P.section_pts = []; P.sec_v = 10;
   }
   if (which.includes('profile') && !P.rocker_pts) {
     const f = fitProfilePts(pr.x, pr.zb, pr.traw, p.length);
@@ -2563,7 +2563,7 @@ function drawSecPts(v, ctx, data, s) {
       locked: o.m === 'ds', on: state.pt === o, select: () => { state.pt = o; redo(); },
       drag: o.m === 'ds' ? null : (wx, wz) => {
         const [u, q] = inv(wx, wz), pv = pts[i - 1], nx = pts[i + 1];
-        const c0 = [pv ? chord(o, pv) : 0, nx ? chord(o, nx) : 0];
+        const c0 = [pv ? chord(o, pv) : 0, nx ? chord(o, nx) : 0], gy0 = [pv ? pv.y - o.y : 0, nx ? o.y - nx.y : 0];
         if (o.m !== 'bs' && o.m !== 'apex') o.x = clip(u, 0, o.m === 'edge' ? 0.995 : 1);   // the apex stays on the outline, the stringer on the stringer
         let lo = -0.4, hi = o.m === 'bs' ? 0.6 : o.m === 'apex' ? 0.98 : 1.4;
         // the tuck (edge) stays below the apex and the apex above it, so the rail can't fold over itself
@@ -2574,9 +2574,14 @@ function drawSecPts(v, ctx, data, s) {
         // the arms on either side stretch and shrink with the distance to the next points, so moving a point never
         // leaves an arm longer than its stretch of line
         const c1 = [pv ? chord(o, pv) : 0, nx ? chord(o, nx) : 0], k = (j) => (c0[j] > 1e-6 ? c1[j] / c0[j] : 1);
-        if (pv) { o.lL *= k(0); pv.lR *= k(0); capArms(pv); }
-        if (nx) { o.lR *= k(1); nx.lL *= k(1); capArms(nx); }
+        // the apex's own arms run straight up and down, so they go with the height to the points either side (a chord,
+        // mostly across, hardly changes as the apex moves, and a long arm left on a short drop stands the rail up
+        // straight through the apex), held to about half that height so the rail rolls round the apex
+        const gy1 = [pv ? pv.y - o.y : 0, nx ? o.y - nx.y : 0], apexK = [0, 1].map((j) => (gy0[j] > 1e-6 && gy1[j] > 0 ? gy1[j] / gy0[j] : 1));
+        if (pv) { o.lL *= o.m === 'apex' ? apexK[0] : k(0); pv.lR *= k(0); capArms(pv); }
+        if (nx) { o.lR *= o.m === 'apex' ? apexK[1] : k(1); nx.lL *= k(1); capArms(nx); }
         capArms(o);
+        if (o.m === 'apex') secApexArms(pts);
         mark();
       },
       remove: tagged ? null : () => { pts.splice(i, 1); mark(); if (state.pt === o) state.pt = null; redo(); } });
@@ -3352,10 +3357,10 @@ function rebaseSecs(P) {
     const q = { ...P, section_pts: null }, b = buildBoard(q);
     for (const c of P.section_pts) { const o = secShapeAt(b, c.x); c.r = { u: o.u.map((v) => +v.toFixed(5)), v: o.v.map((v) => +v.toFixed(5)) }; delete c.s; }
   } catch (e) { console.error(e); }
-  P.sec_v = 9;
+  P.sec_v = 10;
 }
 /** Round 49: hard rails' apex comes down toward thin ends and their upper rail rolls rounder; round 51: rail fullness
- *  works on the rail itself. Each shaped section's
+ *  works on the rail itself; round 55: the rail is always round at the apex. Each shaped section's
  *  reference moves by just what that changed the settings' section there, so its change is the same as before and the
  *  board at a shaped section is still exactly what it was (tools and all). */
 function rebaseRails(P, flag = '_railV1') {
@@ -3367,7 +3372,7 @@ function rebaseRails(P, flag = '_railV1') {
       c.r = { u: c.r.u.map((v, i) => +(v + a.u[i] - o.u[i]).toFixed(5)), v: c.r.v.map((v, i) => +(v + a.v[i] - o.v[i]).toFixed(5)) };
     }
   } catch (e) { console.error(e); }
-  P.sec_v = 9;
+  P.sec_v = 10;
 }
 const SEC_SKIP = new Set(['outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'tools', 'deck_contours', 'swallow_rail', 'marks', 'anchors', 'handles', 'slices', 'target_volume', 'lock_volume']);
 const secSig = (P) => JSON.stringify(Object.keys(P).sort().filter((k) => !SEC_SKIP.has(k) && !PTS_KEYS.includes(k) && !PROFILE_KEYS.includes(k)).map((k) => [k, P[k]]));

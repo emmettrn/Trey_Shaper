@@ -7,7 +7,7 @@
  *
  * Board space, inches:  x along the stringer (0 = tail, L = nose),  y across,  z up.
  */
-import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=67';
+import { DEFAULTS, NOSE_TYPES, TAIL_TYPES } from './data.js?v=68';
 
 export const IN3_TO_L = 0.016387064;
 const A_MIN = 1.2;
@@ -108,7 +108,7 @@ export function paramsFromDict(d = {}) {
   const base = { ...DEFAULTS };
   for (const k of Object.keys(DEFAULTS)) if (k in d) base[k] = d[k];
   base.tools = Array.isArray(d.tools) ? d.tools : [];      // concave tools (newer than the generated defaults)
-  for (const k of ['rail_tuck_nose', 'rail_tuck_tail', 'hard_edge', 'rail_reach_nose', 'rail_reach_tail', 'swallow_round', 'swallow_rail', 'deck_contours', 'curve_v', 'deck_flat', 'deck_flat_reach', 'nose_tip_apex', 'tail_tip_apex', 'rail_fullness_nose_12', 'rail_fullness_tail_12', 'diamond_depth', 'deck_flat_corner', 'deck_flat_in', 'nose_beak', 'nose_beak_pos', 'outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'wings', 'wing_pos', 'wing_depth', 'wing_len', 'wing_count', 'wing_spacing', 'wing_list', 'concave_width', 'hard_edge_nose', '_railV1', '_railV2']) if (k in d) base[k] = d[k];   // rail tucks (newer too)
+  for (const k of ['rail_tuck_nose', 'rail_tuck_tail', 'hard_edge', 'rail_reach_nose', 'rail_reach_tail', 'swallow_round', 'swallow_rail', 'deck_contours', 'curve_v', 'deck_flat', 'deck_flat_reach', 'nose_tip_apex', 'tail_tip_apex', 'rail_fullness_nose_12', 'rail_fullness_tail_12', 'diamond_depth', 'deck_flat_corner', 'deck_flat_in', 'nose_beak', 'nose_beak_pos', 'outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'wings', 'wing_pos', 'wing_depth', 'wing_len', 'wing_count', 'wing_spacing', 'wing_list', 'concave_width', 'hard_edge_nose', '_railV1', '_railV2', '_railV3']) if (k in d) base[k] = d[k];   // rail tucks (newer too)
   const L = base.length;
   const xl = L / 2 + base.rocker_low_point, xt = L / 2 + base.thickness_point_offset;
   for (const [side, nose] of [['nose', true], ['tail', false]]) {
@@ -1130,7 +1130,7 @@ function sectionShape(p, x, d, t) {
     ed: 1.7 + 1.4 * clip(railFullAt(p, x) + g('rail_fullness'), 0, 1) - (p._railV1 ? 0 : 0.5) * clip(railTuckAt(p, x).hard + g('edge'), 0, 1),
     // rail fullness itself (round 51 on: it mostly shapes the rail, the last 2 1/2" in from the outline above and below
     // the apex; the deck across the board only follows it a little)
-    rf: clip(railFullAt(p, x) + g('rail_fullness'), 0, 1), railV2: !!(p._railV1 || p._railV2),
+    rf: clip(railFullAt(p, x) + g('rail_fullness'), 0, 1), railV2: !!(p._railV1 || p._railV2), railV3: !!(p._railV1 || p._railV2 || p._railV3),
     // the bottom of the rail: tuck (inches in from the apex to the flat bottom) and edge (0 = soft, 1 = a hard corner)
     tuck: clip(railTuckAt(p, x).w + g('rail_tuck_in'), 0, 4),
     hard: clip(railTuckAt(p, x).hard + g('edge'), 0, 1),
@@ -1272,26 +1272,54 @@ function foilExponents(p) {
   });
 }
 
+/** The curve from a low (or thickest) point out to an end, 0 to 1 over u = 0..1, through uq^k at u = uq (so the
+ *  12" measurement is held). It used to be u^k itself, but that bends infinitely hard (k < 2) or not at all (k > 2)
+ *  right at u = 0, a notch in the bend where the two halves meet that reads as an S in the deck. These keep a finite,
+ *  nonzero bend there and stay one-way curved all along: for k > 2 a blend of u^2 with u^(k+1), for k < 2 a hyperbola
+ *  (u^2 near the middle, near straight out at the end). Returns [f(u), f'(1)]. */
+const curveCache = new Map();
+function bendCurve(k, uq) {
+  const key = k.toFixed(6) + ',' + uq.toFixed(6);
+  let c = curveCache.get(key);
+  if (c) return c;
+  if (!(uq > 0.01 && uq < 0.99) || Math.abs(k - 2) < 1e-6) c = [(u) => u ** k, k];
+  else if (k > 2) {
+    const p = k + 1, w = (uq * uq - uq ** k) / (uq * uq - uq ** p);
+    c = [(u) => (1 - w) * u * u + w * u ** p, 2 * (1 - w) + w * p];
+  } else {
+    const r = uq ** k, g = (cc, u) => (Math.sqrt(cc * cc + u * u) - cc) / (Math.sqrt(cc * cc + 1) - cc);
+    let lo = Math.log(1e-5), hi = Math.log(1e5);
+    for (let i = 0; i < 80; i++) { const mid = 0.5 * (lo + hi); if (g(Math.exp(mid), uq) > r) lo = mid; else hi = mid; }
+    const cc = Math.exp(0.5 * (lo + hi)), s1 = Math.sqrt(cc * cc + 1);
+    c = [(u) => g(cc, u), 1 / (s1 * (s1 - cc))];
+  }
+  if (curveCache.size > 500) curveCache.clear();
+  curveCache.set(key, c);
+  return c;
+}
+
 function rocker(p, x) {
   if (p.rocker_pts) return ptsHalfWidth(p.rocker_pts, x);
   const L = p.length, xl = L / 2 + p.rocker_low_point;
   const [kn, kt] = rockerExponents(p);
+  const [fn] = bendCurve(kn, u12(L, xl, true)), [ft] = bendCurve(kt, u12(L, xl, false));
   return Float64Array.from(x, (xi) => (xi >= xl
-    ? p.nose_rocker * clip((xi - xl) / (L - xl), 0, 1) ** kn
-    : p.tail_rocker * clip((xl - xi) / xl, 0, 1) ** kt));
+    ? p.nose_rocker * fn(clip((xi - xl) / (L - xl), 0, 1))
+    : p.tail_rocker * ft(clip((xl - xi) / xl, 0, 1))));
 }
 
 function foil(p, x) {
   if (p.deck_pts) { const d = ptsHalfWidth(p.deck_pts, x), r = rocker(p, x); return Float64Array.from(d, (v, i) => Math.max(v - r[i], 0.02)); }
   const L = p.length, xt = L / 2 + p.thickness_point_offset;
   const [en, et] = foilExponents(p);
+  const cN = bendCurve(en, uT12(L, xt, true)), cT = bendCurve(et, uT12(L, xt, false));
   return Float64Array.from(x, (xi) => {
     // the tip thicknesses are 1" in from each end: the curve runs from the thickest point to there, and on past it to
     // the very end the way it was going (the last inch then closes, in buildMesh)
     const nose = xi >= xt;
     const u = nose ? (xi - xt) / (L - 1 - xt) : (xt - xi) / (xt - 1);
-    const tEnd = nose ? p.nose_thickness : p.tail_thickness, e = nose ? en : et, uc = Math.max(u, 0);
-    const f = uc <= 1 ? uc ** e : 1 + e * (uc - 1);              // past 1" in: straight on at the slope it had there
+    const tEnd = nose ? p.nose_thickness : p.tail_thickness, [fc, d1] = nose ? cN : cT, uc = Math.max(u, 0);
+    const f = uc <= 1 ? fc(uc) : 1 + d1 * (uc - 1);              // past 1" in: straight on at the slope it had there
     return Math.max(tEnd + (p.thickness - tEnd) * (1 - f), 0.05);
   });
 }
@@ -1828,7 +1856,12 @@ export function railFullAt(p, x) {
 export function tipApex(p, nose) {
   const v = nose ? p.nose_tip_apex : p.tail_tip_apex;
   if (Number.isFinite(v)) return clip(v, 0, 1);
-  return (nose ? p.hard_edge_nose : p.hard_edge) ? 0 : 0.5;
+  // left to itself: down for a hard edge, and for a tight soft rail too (tucked under half an inch or less, the
+  // shortboard and step-up kind, whose bottom should still release clean), easing up to halfway for a full, rolled
+  // rail (tucked 2" or more, the longboard kind)
+  if (nose ? p.hard_edge_nose : p.hard_edge) return 0;
+  const w = railTuckAt(p, nose ? p.length : 0).w;
+  return 0.5 * smoother(clip((w - 0.5) / 1.5, 0, 1));
 }
 /** How much of the flat deck there is at x (1 = all of it): full from the nose back to where it starts blending out, then
  *  easing to none; the blend is a third of the board long and centred reach * L back from the nose (blends out
@@ -1902,7 +1935,12 @@ function secEdit(c) {
     // there is what was shown until the points move
     const [U, V] = secLine(c.pts), P0 = compactEven(U, V), S = c.s || { u: P0.u.map(() => 0), v: P0.v.map(() => 0) };
     const P = { u: P0.u.map((q, i) => q + S.u[i]), v: P0.v.map((q, i) => q + S.v[i]) };
-    SEC_EDIT.set(c, { P, P0, d: { u: P0.u.map((q, i) => q - c.r.u[i]), v: P0.v.map((q, i) => q - c.r.v[i]) } });
+    // g: the change across the deck and rail as how much the gap to the outline grows or shrinks (a log ratio), so
+    // carried onto another section it scales that section's own gap: the rail stays inside the outline and the apex
+    // stays its widest point, whatever the section it lands on (a plain added change pushed a fuller rail out past
+    // the apex there, a second, lower bulge with a corner at the apex)
+    const g = P0.u.map((q, i) => (i < 2 * NC ? clip(Math.log((Math.max(1 - q, 0) + SEC_GE) / (Math.max(1 - c.r.u[i], 0) + SEC_GE)), -3, 3) : 0));
+    SEC_EDIT.set(c, { P, P0, d: { u: P0.u.map((q, i) => q - c.r.u[i]), v: P0.v.map((q, i) => q - c.r.v[i]), g } });
   }
   return SEC_EDIT.get(c);
 }
@@ -1927,7 +1965,8 @@ function secGroups(p) {
     const n = g.m.length, avg = (f) => { const a = g.m.map(f), o = { u: a[0].u.map((_, i) => a.reduce((t, q) => t + q.u[i], 0) / n), v: a[0].v.map((_, i) => a.reduce((t, q) => t + q.v[i], 0) / n) }; return o; };
     const q = { x: g.m.reduce((t, c) => t + c.x, 0) / n, e: true, r: g.m[0].r, grp: g.m };
     for (const k of ['bn', 'bt']) if (g.m.some((c) => c[k] !== undefined)) q[k] = g.m.reduce((t, c) => t + secBlend(p, c, k), 0) / n;
-    SEC_EDIT.set(q, { P: avg((c) => secEdit(c).P), P0: avg((c) => secEdit(c).P0), d: avg((c) => secEdit(c).d) });
+    const dd = avg((c) => secEdit(c).d); dd.g = g.m[0] && secEdit(g.m[0]).d.g.map((_, i) => g.m.reduce((t, c) => t + secEdit(c).d.g[i], 0) / n);
+    SEC_EDIT.set(q, { P: avg((c) => secEdit(c).P), P0: avg((c) => secEdit(c).P0), d: dd });
     const F = g.m.map(secFine), U = new Float64Array(K), V = new Float64Array(K);
     for (let k = 0; k < K; k++) { U[k] = F.reduce((t, f) => t + f[0][k], 0) / n; V[k] = F.reduce((t, f) => t + f[1][k], 0) / n; }
     SEC_FINE.set(q, [U, V]);
@@ -1955,6 +1994,11 @@ export function secWeight(p, c, xi) {
   if (b <= 0.5) { const R = Math.max(SEC_EASE + 2 * b * (end - SEC_EASE), 1e-3); return 1 - smoother(clip(dist / R, 0, 1)); }
   return 1 - (2 - 2 * b) * smoother(clip(dist / Math.max(end, 1e-3), 0, 1));
 }
+/** The across change of the deck and rail samples from the blended gap ratios: this section's own gap to the outline,
+ *  scaled (exactly the shaped section's change where this section is its reference). */
+// (the gap is eased by SEC_GE so that right by the apex, where both gaps come to nothing, it works as a plain change)
+const SEC_GE = 1e-4;
+function gapU(D, C) { for (let i = 0; i < 2 * NC; i++) D.u[i] = (Math.max(1 - C.u[i], 0) + SEC_GE) * (1 - Math.exp(D.g[i])); }
 function secAddEdits(p, xi, hi, yi, zbi, tt, Y, Z) {
   const E = secGroups(p);
   if (!E.length) return;
@@ -1983,9 +2027,10 @@ function secAddEdits(p, xi, hi, yi, zbi, tt, Y, Z) {
     const ws = E.map((c) => secWeight(p, c, xi)), S = ws.reduce((t, w) => t + w, 0);
     if (S < 1e-9) return;
     const nrm = Math.max(S, 1);
-    D = { u: new Array(N).fill(0), v: new Array(N).fill(0) };
-    E.forEach((c, j) => { const wj = ws[j] / nrm; if (wj < 1e-9) return; const d = secEdit(c).d; for (let k = 0; k < N; k++) { D.u[k] += wj * d.u[k]; D.v[k] += wj * d.v[k]; } om.push([c, wj]); });
+    D = { u: new Array(N).fill(0), v: new Array(N).fill(0), g: new Array(N).fill(0) };
+    E.forEach((c, j) => { const wj = ws[j] / nrm; if (wj < 1e-9) return; const d = secEdit(c).d; for (let k = 0; k < N; k++) { D.u[k] += wj * d.u[k]; D.v[k] += wj * d.v[k]; D.g[k] += wj * d.g[k]; } om.push([c, wj]); });
     lam = Math.min(S, 1);
+    gapU(D, C);
   } else if (xi <= E[0].x && E[0].x <= xw) tip(E[0]);
   else if (xi >= E[E.length - 1].x && E[E.length - 1].x >= xw) tip(E[E.length - 1]);
   else {
@@ -2006,8 +2051,9 @@ function secAddEdits(p, xi, hi, yi, zbi, tt, Y, Z) {
       const w1 = 2 * (xs[j + 1] - xs[j]) + (xs[j] - xs[j - 1]), w2 = (xs[j + 1] - xs[j]) + 2 * (xs[j] - xs[j - 1]);
       return (w1 + w2) / (w1 / a + w2 / b);
     };
-    D = { u: [], v: [] };
-    for (let k = 0; k < N; k++) for (const f of ['u', 'v']) D[f].push(h00 * val(i, f, k) + h10 * slope(f, k, i) + h01 * val(i + 1, f, k) + h11 * slope(f, k, i + 1));
+    D = { u: [], v: [], g: [] };
+    for (let k = 0; k < N; k++) for (const f of ['u', 'v', 'g']) D[f].push(h00 * val(i, f, k) + h10 * slope(f, k, i) + h01 * val(i + 1, f, k) + h11 * slope(f, k, i + 1));
+    gapU(D, C);
     lam = clip(h00 * (A[i].d ? 1 : 0) + h01 * (A[i + 1].d ? 1 : 0), 0, 1);
     for (const [j, wj] of [[i, h00], [i + 1, h01]]) if (A[j].d && wj > 1e-9) om.push([A[j].c, wj]);
   }
@@ -2025,7 +2071,10 @@ function secAddEdits(p, xi, hi, yi, zbi, tt, Y, Z) {
       let fu = 0, fv = 0;
       if (pi < 2) for (const [c, wj] of om) {
         const [U, V] = secFine(c), g = a + C.F[k] * (b - a), g0 = Math.min(Math.floor(g), b - 1), gr = g - g0, ce = secEdit(c).P0;
-        fu += wj * (U[g0] + gr * (U[g0 + 1] - U[g0]) - cr(ce.u)); fv += wj * (V[g0] + gr * (V[g0 + 1] - V[g0]) - cr(ce.v));
+        // read smoothly between its samples too (straight pieces put a small corner at each one: a ripple in the light)
+        const fr = (A) => { const p0 = A[Math.max(g0 - 1, a)], p1 = A[g0], p2 = A[g0 + 1], p3 = A[Math.min(g0 + 2, b)], r2 = gr * gr, r3 = r2 * gr;
+          return 0.5 * (2 * p1 + (p2 - p0) * gr + (2 * p0 - 5 * p1 + 4 * p2 - p3) * r2 + (3 * p1 - p0 - 3 * p2 + p3) * r3); };
+        fu += wj * (fr(U) - cr(ce.u)); fv += wj * (fr(V) - cr(ce.v));
       }
       Y[k] += (cr(D.u) + fu - l * (yS - cr(C.u))) * w; Z[k] += (cr(D.v) + fv - l * (zS - cr(C.v))) * T;
     }
@@ -2241,7 +2290,19 @@ function fitSectionAt(s) {
     const [al, be] = bezArms(all.slice(ks[i], ks[i + 1] + 1), tan[i][1], tan[i + 1][0]);
     pts[i].lR = al; pts[i + 1].lL = be;
   }
+  secApexArms(pts);
   return pts;
+}
+/** The apex's arms (straight up and down) no longer than about half the height to the points either side: longer, and
+ *  the line runs straight up and down through the apex, a flat spot with a corner at each end of it, instead of
+ *  rolling round. */
+export const SEC_APEX_ARM = 0.55;
+export function secApexArms(pts) {
+  const i = pts.findIndex((o) => o.m === 'apex');
+  if (i < 1 || i > pts.length - 2) return;
+  const o = pts[i];
+  o.lL = Math.min(o.lL, SEC_APEX_ARM * Math.max(pts[i - 1].y - o.y, 0));
+  o.lR = Math.min(o.lR, SEC_APEX_ARM * Math.max(o.y - pts[i + 1].y, 0));
 }
 
 function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
@@ -2367,24 +2428,6 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   const Rz = Math.min(2.5, 0.45 * hs), yIn = hs - Rz, rR = 1.1 + 1.5 * rfN;
   const Sb = (yq) => (1 - Math.min(Math.max(yq, 0) / hs, 1) ** eBody) ** (1 / eBody), SIn = Sb(yIn);
   const s0 = Rz > 1e-3 ? (Sb(yIn + 0.01 * Rz) - Sb(yIn - 0.01 * Rz)) / 0.02 : 0;   // the deck's slope where the rail takes over (per share of Rz)
-  for (let k = 0; k < KA; k++) {
-    const eK = oldRail ? ed : eBody;
-    const yraw = hi * TH_COS[k] ** (2 / eK), eta = clip(yraw / hs, 0, 1);
-    Y[k] = yi + (yraw * (hi - yi)) / hs;
-    let S0 = TH_SIN[k] ** (2 / eK);
-    if (!oldRail && yraw > yIn && Rz > 1e-3) {
-      // leaves the deck at the deck's own slope (no shoulder), then rounds down to the apex
-      const u = clip((yraw - yIn) / Rz, 0, 1);
-      S0 = Math.max(SIn * (1 - u * u) ** (1 / rR) + s0 * u * (1 - u) ** 2, 0);   // rR 2: a quarter ellipse; more: fuller; less: comes into the apex at an angle
-    }
-    let H = td * (fl > 0 ? (1 - fl) * S0 + fl * Math.min(flatDeck(eta), 1) : S0) * (1 - 0.7 * dome * eta * eta);
-    if (dc || dtl) H = deckShape(dc, dtl, H, td, Math.abs(Y[k]), hi);
-    if (bevel) { const zf = zApex - tb + contour(yraw); Z[k] = zApex + H - (zApex + H - zf) * bevel(Y[k]); }
-    else Z[k] = zApex + H;
-    // the beak's drop is a ridge: most along the stringer, falling off across the deck so the rail bands run on into the
-    // beak's sides (a corner the bands blend into, not a crease across the whole deck)
-    if (dropB > 0) Z[k] -= dropB * (1 - eta) ** 2 * (1 + 2 * eta);
-  }
   // the bottom: from the apex down and in around the rail to the edge (the tuck, w in from the apex),
   // then the flat bottom (with its contours and concave tools) in to the stringer. Soft: a quarter
   // ellipse meeting the bottom level; hard: leaves the apex straight down and meets the bottom at a
@@ -2412,6 +2455,49 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
   // at the apex (a pinched rail): there it gets boxier (a superellipse), so it turns up sooner and the rail stays round
   // (and below the apex, rail fullness rounds the turn under too: fuller = rounder, less full = more pinched)
   const nT = 2 + clip(0.25 * (w / Math.max(tb, 1e-6) - 1), 0, 0.8) + (sh.railV2 || sh.rf === undefined ? 0 : 0.9 * ((sh.rf ?? 0.5) - 0.5));
+  // the rail's radius at the apex, as the rail under it comes away from the apex (gap ~ G ph^2, drop ~ D ph): the rail
+  // over the apex is given the same radius there, so the two halves meet as one round curve (no crease at the apex)
+  // The radius wanted: a share of the rail's thinner half (over or under the apex), rounder for a fuller rail. The
+  // rail under the apex is set to leave the apex at that radius (a hard edge's straight drop keeps its own)
+  // (the deck's height over the rail band, with the dome as it is at the apex; the bottom's own contour at the rail
+  // edge comes in under the apex too, so it counts in the rail's drop there)
+  const Hup = td * SIn * (1 - 0.7 * dome), GLo = w * ((1 - hf) / 2 + (hf * 4) / Math.PI ** 2), cE = (4 * contour(hs)) / Math.PI;
+  const Ra = (0.3 + 0.4 * rfN) * Math.min(Hup, tb) * (hs / Math.max(hi - yi, 1e-6));   // (in the section's own across units)
+  const bLo = hf < 0.999 && tb > 1e-6 ? clip(((Math.sqrt(2 * GLo * Ra) + cE) / tb - (hf * 2) / Math.PI) / (1 - hf) - 1, -0.7, 1) : 0;
+  const DLo = Math.max(tb * ((1 - hf) * (1 + bLo) + (hf * 2) / Math.PI) - cE, 1e-6);
+  const aRf = rfN < 0.6 ? (-1.6 * (0.6 - rfN)) / 0.6 : Math.min((rfN - 0.6) / 0.4, 1);
+  const Pt = GLo > 1e-9 && Hup > 1e-9 ? clip((Rz * DLo * DLo) / (GLo * Hup * Hup), 0.4, 80) : 2 + aRf;
+  // body: a = aRf (fullness); the apex end blends toward a roll of the radius wanted: mu of a curve that holds the deck
+  // and rolls over late, (1 + be)(1 - u) / (1 - u + be), plus a little so it leaves the deck level
+  // (a tighter radius than the body gives: the body keeps its fullness and only its last stretch into the apex leans
+  // in, by a u^6 term)
+  const muU = Pt > 2 + aRf ? smoother((Pt - 2 - aRf) / 4) : 0, cU = Pt < 2 + aRf ? Pt - 2 - aRf : 0;
+  const PaR = muU > 1e-6 ? (Pt - (1 - muU) * (2 + aRf)) / muU : 2, beU = 1 / Math.max(PaR - 1, 1e-3);
+  const upperE2 = (u) => (1 - muU) * (1 - u) * (1 + u + aRf * u * u + cU * u ** 6) + muU * (((1 + beU) * (1 - u)) / (1 - u + beU) + (beU / (1 + beU)) * u * (1 - u) ** 2);
+  for (let k = 0; k < KA; k++) {
+    const eK = oldRail ? ed : eBody;
+    const yraw = hi * TH_COS[k] ** (2 / eK), eta = clip(yraw / hs, 0, 1);
+    Y[k] = yi + (yraw * (hi - yi)) / hs;
+    let S0 = TH_SIN[k] ** (2 / eK);
+    if (!oldRail && yraw > yIn && Rz > 1e-3) {
+      // leaves the deck at the deck's own slope (no shoulder), then rounds down to the apex
+      const u = clip((yraw - yIn) / Rz, 0, 1);
+      if (sh.railV3) S0 = Math.max(SIn * (1 - u * u) ** (1 / rR) + s0 * u * (1 - u) ** 2, 0);   // (before round 55)
+      else {
+        // a = 0: a quarter ellipse; more: fuller (boxier); less: leaner. Whatever the fullness the rail always comes
+        // into the apex round (a power other than a half there made it pointed, or flat on the side, at the apex: the
+        // corners and flat spots on the rail)
+        S0 = Math.max(SIn * Math.sqrt(Math.max(upperE2(u), 0)) + s0 * u * (1 - u) ** 2, 0);
+      }
+    }
+    let H = td * (fl > 0 ? (1 - fl) * S0 + fl * Math.min(flatDeck(eta), 1) : S0) * (1 - 0.7 * dome * eta * eta);
+    if (dc || dtl) H = deckShape(dc, dtl, H, td, Math.abs(Y[k]), hi);
+    if (bevel) { const zf = zApex - tb + contour(yraw); Z[k] = zApex + H - (zApex + H - zf) * bevel(Y[k]); }
+    else Z[k] = zApex + H;
+    // the beak's drop is a ridge: most along the stringer, falling off across the deck so the rail bands run on into the
+    // beak's sides (a corner the bands blend into, not a crease across the whole deck)
+    if (dropB > 0) Z[k] -= dropB * (1 - eta) ** 2 * (1 + 2 * eta);
+  }
   // where the bottom is rolled or veed out at the rail edge, a soft tuck runs into it with no bend at the join (it
   // eases in rather than finishing on a radius), so the rail and the roll read as one continuous bottom curve
   // (a soft tuck is a plain quarter ellipse, apex to edge: it leaves the apex round and arrives at the edge level, so
@@ -2423,7 +2509,10 @@ function sectionDense(p, xi, hi, yi, ti, zbi, d, rowD, rowB, Y, Z, aux) {
     // stays a plain round corner, so a big nose tuck doesn't read as a hard edge
     const yr = hi - w * ((1 - hf) * (1 - Math.cos(ph)) + hf * sp * sp);
     const nK = nT;
-    const sS = Math.sin(ph) ** (2 / nK), sC = 1 - (1 - sS) ** 2;
+    // more than 2: turns up sooner under the apex (fuller), less: later. As above, always leaving the apex round
+    // (the old power stood the rail straight up just under the apex, a flat spot, or pinched it to a point)
+    const sn = Math.sin(ph);
+    const sS = sh.railV3 ? sn ** (2 / nK) : (sn * (1 + bLo)) / (1 + bLo * sn * sn), sC = 1 - (1 - sS) ** 2;
     const dz = tb * ((1 - hf) * (sS + kR * (sC - sS)) + hf * sp);
     Y[KA + j] = yi + (yr * (hi - yi)) / hs;
     // the bottom contour eases in round the rail and arrives at the edge level with the bottom (sp(2 - sp) has no
