@@ -14,7 +14,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 40 16%22%3E%3Cpath d=%22M2 8C8 1 30 1 38 8 30 15 8 15 2 8Z%22 fill=%22%233cc8b4%22/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=69" />
+  <link rel="stylesheet" href="style.css?v=70" />
   <script type="importmap">
     {
       "imports": {
@@ -66,6 +66,7 @@
     <section class="stage">
       <div class="viewport" id="viewport">
         <div class="warnings" id="warnings"></div>
+        <div class="caliper" id="caliper" hidden></div>
         <div class="viewbar">
           <div class="seg" id="views">
             <button data-view="threeq" class="on">3/4</button>
@@ -75,6 +76,7 @@
             <button data-view="nose" title="Looking down the board from the nose">Nose</button>
             <button data-view="tail" title="Looking up the board from the tail">Tail</button>
             <button id="t-pan" title="Move: drag slides the board across the screen without turning it (to look at the nose or tail up close). Click again to go back to turning it.">✥</button>
+            <button id="t-cal" title="Caliper: click anywhere on the board to read how far it is from the tail, the nose and the stringer, and how thick the board is right there (rails too). Click again to put it away.">⌖</button>
             <button id="t-more" class="mob" title="Lights and display">☀︎</button><button id="t-max2" class="mob" title="Expand">⤢</button>
           </div>
           <div class="seg">
@@ -189,6 +191,6 @@
     <button id="install-x" aria-label="Dismiss">Got it</button>
   </div>
 
-  <script type="module" src="app.js?v=69"></script>
+  <script type="module" src="app.js?v=70"></script>
 </body>
 </html>

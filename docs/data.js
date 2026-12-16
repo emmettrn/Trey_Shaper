@@ -717,7 +717,7 @@ export const GROUPS = [
         "key": "length",
         "label": "Length",
         "min": 48,
-        "max": 120,
+        "max": 144,
         "step": 0.25,
         "unit": "ftin"
       },
@@ -1136,7 +1136,7 @@ export const GROUPS = [
         "max": 6,
         "step": 0.125,
         "unit": "in",
-        "help": "over this many inches each half of the swallow thins down onto its bottom to a thin tip (0 = full thickness to the end)",
+        "help": "over this many inches each half of the swallow thins down onto its bottom, to about a third of its thickness at the very tip (0 = full thickness to the end)",
         "show_if": {
           "tail_type": [
             "swallow"
