@@ -504,8 +504,8 @@ looks down on its bottom, the others set it deck up again.
   Fuller is boxier and rounder; less full is leaner. The deck across the board only follows it a little. Whatever
   the fullness, the rail rolls round the apex in one curve: the rail over the apex and the rail under it meet there
   at the same radius (a share of the rail's thinner half, bigger for a fuller rail), so there is no point, flat spot
-  or crease at the apex. A hard edge keeps its straight drop under the apex. Shaped sections in saved designs are
-  rebased, so they still draw exactly what they did at the section.
+  or crease at the apex. A hard edge leaves the apex straight down and curves in to its corner at the edge. Shaped
+  sections in saved designs are rebased, so they still draw exactly what they did at the section.
 - **Flat deck reach.** How far back from the nose the flat deck and its corners go: 0 none, all the way nose to
   tail (a fish), half a flat deck in the nose that blends gradually into a rolled deck by about the middle.
 - **Beak nose.** The beak starts level (no crease where it begins) and its drop is a ridge along the stringer, so
@@ -656,3 +656,21 @@ JavaScript geometry in sync, and how changes get merged.
   It used to pick the sharpest turn on each section, which on a soft rail jumped back and forth, so the rail line
   (and the outline near it) came out lumpy in Shape3D. The export also has a hidden test mode (extra bottom points
   with their own guide curves) for trying more points per section in Shape3D.
+- **Caliper (⌖).** Next to the view buttons over the 3D board. Click anywhere on the board (deck or bottom) to read how
+  thick it is right there, how far that spot is from the tail, the nose and the stringer, how far in from the rail,
+  and its height off a flat table. A thin line marks the thickness through the board. It stays on the same spot as
+  the board changes, so you can watch a rail's thickness while you shape it. Click ⌖ again to put it away.
+- **Rail band.** Where the deck hands over to the rail band (the last 2 1/2" or so), the deck keeps its own bend as well
+  as its slope, and the band never dips below a straight line across. Before, a slight hollow ran along the board
+  there: dips in the deck seen from the tail, worst on a rockered nose. A thin nose rail is also no longer made boxy
+  to reach a round apex.
+- **Tuck.** A tuck always rolls under the rail a little, at least about 0.4 of the rail's height under the apex (a tuck
+  set to next to nothing stood the rail up as a straight wall). Above that it is the tuck as set. Section control
+  points can still make it straight or pinch the rail: the apex's arms can be shortened (sharper, pinched) or
+  lengthened by dragging them.
+- **Concaves at a tip.** A concave that fades out right at the tail or nose tip fades one way only, so the rail line
+  (the rocker less the concave's drop) no longer bends into reverse rocker near the tip (the stock fish).
+- **Swallow tips.** The tips no longer close in the last inch on top of the Swallow tip radius (they were thinned
+  twice), and the radius takes them down to about a third of their thickness at the very end, not an eighth.
+- **Length** goes up to 12 feet.
+- **Resizing.** The bar between the 3D view and the graphs drags on a phone too, and stays while one graph is folded.

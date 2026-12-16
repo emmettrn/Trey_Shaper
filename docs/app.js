@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight, secApexArms } from './geometry.js?v=69';
-import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=69';
-import { importS3dx, setSectionAt } from './s3dx.js?v=69';
-import { exportS3dx } from './s3dxout.js?v=69';
-import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=69';
-import { fitBlanks, blankInBoard } from './blanks.js?v=69';
-import { FIN_SETUPS, cleanFins, finBases, bottomZ } from './fins.js?v=69';
-import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=69';
+import { railTuckFromOld, deckFlatFromOld, armsToAuto, buildBoard, curves, sliceInfo, sectionAt, sectionBase, specSheet, toSTL, toOBJ, zipOne, NULLABLE, BOTTOM_LABELS, posToX, FROM, TOOL_SHAPES, DECK_SHAPES, toolOutline, toolCenterLine, customSlopes, DECK_TYPES, fitOutlinePts, fitProfilePts, fitSectionPts, secCoupleAt, secLine, secCompact, secShapeAt, wingXs, wingList, wingCut, fitPts, fairOutline, ptsPolyline, secBlend, secWeight, secApexArms } from './geometry.js?v=70';
+import { DEFAULTS, PRESETS, GROUPS, STATION_TABLE, TAIL_TYPES, NOSE_TYPES } from './data.js?v=70';
+import { importS3dx, setSectionAt } from './s3dx.js?v=70';
+import { exportS3dx } from './s3dxout.js?v=70';
+import { traceFrame, traceHalf, tracePoints, fitOutline, pchip, traceCurve } from './trace.js?v=70';
+import { fitBlanks, blankInBoard } from './blanks.js?v=70';
+import { FIN_SETUPS, cleanFins, finBases, bottomZ } from './fins.js?v=70';
+import { BLANKS, BLANKS_SOURCE } from './blankdata.js?v=70';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -1353,9 +1353,9 @@ function applyParams(p, keepSel = null) {
     const o = P.outline_pts, L = P.length, tip = o[o.length - 1];
     if (o.some((q) => !q.m && q !== tip && q.x > L - 1.2) && Math.abs(tip.aL) > 1.25) refitEnd(P, 'nose');
   }
-  if (!hist.restoring && P.section_pts && ![6, 7, 8, 9, 10].includes(P.sec_v)) migrateSecs(P);
+  if (!hist.restoring && P.section_pts && ![6, 7, 8, 9, 10, 11].includes(P.sec_v)) migrateSecs(P);
   if (!hist.restoring && P.section_pts && P.sec_v === 6) rebaseSecs(P);
-  if (!hist.restoring && P.section_pts && [7, 8, 9].includes(P.sec_v)) rebaseRails(P, P.sec_v === 7 ? '_railV1' : P.sec_v === 8 ? '_railV2' : '_railV3');
+  if (!hist.restoring && P.section_pts && [7, 8, 9, 10].includes(P.sec_v)) rebaseRails(P, ['_railV1', '_railV2', '_railV3', '_railV4'][P.sec_v - 7]);
   state.secSigV = undefined; state.secSel = null;
   if (P.section_pts) P.section_pts = P.section_pts.filter((c) => !(c.n && !c.e));   // a section opened and never shaped                       // control points unless they were switched off
   renderBottomTable();
@@ -2280,7 +2280,7 @@ function fitPtsNow(P, b, which) {
   }
   if (which.includes('sections') && !P.section_pts) {
     // sections are built from the settings; shaping one with control points (Edit here) adds its change on top
-    P.section_pts = []; P.sec_v = 10;
+    P.section_pts = []; P.sec_v = 11;
   }
   if (which.includes('profile') && !P.rocker_pts) {
     const f = fitProfilePts(pr.x, pr.zb, pr.traw, p.length);
@@ -3357,10 +3357,11 @@ function rebaseSecs(P) {
     const q = { ...P, section_pts: null }, b = buildBoard(q);
     for (const c of P.section_pts) { const o = secShapeAt(b, c.x); c.r = { u: o.u.map((v) => +v.toFixed(5)), v: o.v.map((v) => +v.toFixed(5)) }; delete c.s; }
   } catch (e) { console.error(e); }
-  P.sec_v = 10;
+  P.sec_v = 11;
 }
 /** Round 49: hard rails' apex comes down toward thin ends and their upper rail rolls rounder; round 51: rail fullness
- *  works on the rail itself; round 55: the rail is always round at the apex. Each shaped section's
+ *  works on the rail itself; round 55: the rail is always round at the apex; round 57: the rail band keeps the deck's bend,
+ *  a tuck always rolls under, swallow tips stay thicker, contours fade out at a tip without reverse rocker. Each shaped section's
  *  reference moves by just what that changed the settings' section there, so its change is the same as before and the
  *  board at a shaped section is still exactly what it was (tools and all). */
 function rebaseRails(P, flag = '_railV1') {
@@ -3372,7 +3373,7 @@ function rebaseRails(P, flag = '_railV1') {
       c.r = { u: c.r.u.map((v, i) => +(v + a.u[i] - o.u[i]).toFixed(5)), v: c.r.v.map((v, i) => +(v + a.v[i] - o.v[i]).toFixed(5)) };
     }
   } catch (e) { console.error(e); }
-  P.sec_v = 10;
+  P.sec_v = 11;
 }
 const SEC_SKIP = new Set(['outline_pts', 'rocker_pts', 'deck_pts', 'section_pts', 'pts_off', 'tools', 'deck_contours', 'swallow_rail', 'marks', 'anchors', 'handles', 'slices', 'target_volume', 'lock_volume']);
 const secSig = (P) => JSON.stringify(Object.keys(P).sort().filter((k) => !SEC_SKIP.has(k) && !PTS_KEYS.includes(k) && !PROFILE_KEYS.includes(k)).map((k) => [k, P[k]]));
@@ -3531,6 +3532,7 @@ function syncClearButtons() {
    ========================================================================= */
 function render(data) {
   updateMesh(data);
+  caliperUpdate();                                       // the caliper reads the same spot on the board as it changes
   drawPanels();
   renderSliceBar(data);
   if (upgradeSlices(data)) { saveLocal(); schedule(); }
@@ -3825,8 +3827,13 @@ function placeSplitters() {
   const narrow = NARROW.matches;
   for (const el of document.querySelectorAll('.splitter')) {
     const a = el._a, host = el.parentElement, hr = host.getBoundingClientRect(), ar = a.getBoundingClientRect();
-    const folded = el.parentElement.classList.contains('panels') && (prefs.fold?.view || [...document.querySelectorAll('.panel')].some((p) => prefs.fold?.[p.dataset.panel]));
-    const off = narrow || folded || ar.width < 4 || ar.height < 4 || (el._b && el._b.getBoundingClientRect().width < 4);
+    // the splitter between two graphs goes while either is folded; the one between the 3D view and the graphs only
+    // while the 3D view or every graph is folded (one graph folded away still leaves graphs to make room for). On a
+    // phone only that one stays (the graphs are tabs there), so the 3D view and the graphs can still share the screen
+    const panelsIn = [...document.querySelectorAll('.panel')];
+    const folded = el.parentElement.classList.contains('panels') ? !!(prefs.fold?.view || [el._a, el._b].some((p) => p && prefs.fold?.[p.dataset.panel]))
+      : el._dir === 'row' && !!(prefs.fold?.view || panelsIn.every((p) => prefs.fold?.[p.dataset.panel]) || $('.stage').dataset.gfold === '1');
+    const off = (narrow && el._dir !== 'row') || folded || ar.width < 4 || ar.height < 4 || (el._b && el._b.getBoundingClientRect().width < 4 && el._b.getBoundingClientRect().height < 4);
     el.hidden = off;
     if (off) continue;
     if (el._dir === 'col') el.style.left = `${ar.right - hr.left}px`; else el.style.top = `${ar.bottom - hr.top}px`;
@@ -4270,9 +4277,77 @@ function wireFold() {
     controls.mouseButtons.LEFT = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
     controls.touches.ONE = on ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
   });
+  wireCaliper();
   $('#t-more').addEventListener('click', () => { $('.viewbar').classList.toggle('open'); $('#t-more').classList.toggle('on', $('.viewbar').classList.contains('open')); });
   $('#t-max2').addEventListener('click', () => $('#t-max').click());
   applyMobileFold();
+}
+
+/* ---------- caliper: click a spot on the board, read where it is and how thick the board is there ---------- */
+const calMark = new THREE.Group();
+{
+  const m = new THREE.MeshBasicMaterial({ color: 0x5fd3bc, depthTest: false, transparent: true });
+  calMark.add(new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), m));
+  const lm = new THREE.LineBasicMaterial({ color: 0x5fd3bc, depthTest: false, transparent: true });
+  const thick = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]), lm);
+  thick.name = 'thick'; calMark.add(thick);
+  calMark.renderOrder = 9; calMark.traverse((o) => { o.renderOrder = 9; });
+  calMark.visible = false;
+  boardGroup.add(calMark);
+}
+/** The deck and bottom heights at y out from the stringer on the section at x (null outside the board there). */
+function calHeights(board, x, y) {
+  const s = sectionAt(board, x);
+  const at = (ln) => {
+    const Y = ln.y, Z = ln.z, lo = Math.min(...Y);
+    if (y <= lo + 1e-6) return Z[Y.indexOf(lo)];          // on the stringer (or the inside edge of a swallow)
+    for (let k = 0; k + 1 < Y.length; k++) {
+      const a = Y[k], b = Y[k + 1];
+      if ((a - y) * (b - y) <= 0 && Math.abs(b - a) > 1e-9) return Z[k] + ((Z[k + 1] - Z[k]) * (y - a)) / (b - a);
+    }
+    return null;
+  };
+  const zd = at(s.deck), zb = at(s.bottom);
+  return zd === null || zb === null ? null : { zd, zb, h: s.h };
+}
+function caliperUpdate() {
+  const c = state.cal, box = $('#caliper');
+  if (!c || !state.board) { calMark.visible = false; box.hidden = true; return; }
+  const b = state.board, L = b.params.length, x = clip(c.x, 0, L), H = calHeights(b, x, c.y);
+  if (!H) { calMark.visible = false; box.innerHTML = '<span class="muted">That spot is off the board now</span>'; box.hidden = false; return; }
+  const z = c.top ? H.zd : H.zb, t = H.zd - H.zb;
+  calMark.position.set(x - L / 2, z, -c.side * c.y);
+  const ln = calMark.getObjectByName('thick');
+  ln.position.set(0, H.zb - z, 0); ln.scale.set(1, Math.max(t, 1e-3), 1);
+  calMark.visible = true;
+  const ftIn = (v) => `${fracIn(v)}″`;
+  box.innerHTML = `<span><b>${ftIn(t)}</b> thick</span><span>${ftIn(x)} from the tail</span><span>${ftIn(L - x)} from the nose</span>`
+    + `<span>${ftIn(c.y)} off the stringer</span><span>${ftIn(Math.max(H.h - c.y, 0))} in from the rail</span>`
+    + `<span class="muted">${c.top ? 'deck' : 'bottom'} ${ftIn(z)} off a flat table</span>`;
+  box.hidden = false;
+}
+function wireCaliper() {
+  const btn = $('#t-cal'), el = renderer.domElement, ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  const setOn = (on) => {
+    btn.classList.toggle('on', on); viewport.classList.toggle('caliper-on', on);
+    if (!on) { state.cal = null; caliperUpdate(); }
+  };
+  btn.addEventListener('click', () => setOn(!btn.classList.contains('on')));
+  let down = null;
+  el.addEventListener('pointerdown', (e) => { down = btn.classList.contains('on') ? [e.clientX, e.clientY] : null; });
+  el.addEventListener('pointerup', (e) => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5 || !state.board) return;   // a drag still turns the board
+    const r = el.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hit = ray.intersectObject(boardMesh, false)[0];
+    if (!hit) { state.cal = null; caliperUpdate(); return; }
+    const q = boardGroup.worldToLocal(hit.point.clone()), L = state.board.params.length;
+    // which face: the hit's normal, turned into the board's own frame, points up on the deck
+    const nrm = hit.face ? hit.face.normal : new THREE.Vector3(0, 1, 0);   // (the board's mesh sits in the group unmoved)
+    state.cal = { x: q.x + L / 2, y: Math.abs(q.z), side: q.z <= 0 ? 1 : -1, top: nrm.y >= 0 };
+    caliperUpdate();
+  });
 }
 
 /* ========================================================================= */
